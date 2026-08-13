@@ -1,0 +1,47 @@
+import { Router } from 'express';
+import { body } from 'express-validator';
+import {
+  getPackagesByDestination,
+  getPackageById,
+  createPackage,
+  updatePackage,
+  deletePackage,
+} from '../controllers/packageController.js';
+import authMiddleware from '../middleware/authMiddleware.js';
+
+const router = Router();
+
+const pkgRules = [
+  body('destinationId')
+    .notEmpty()
+    .isMongoId()
+    .withMessage('A valid destinationId is required.'),
+  body('title').trim().notEmpty().withMessage('Title is required.'),
+  body('price').isNumeric({ no_symbols: false }).withMessage('Price must be a number.'),
+  body('durationDays')
+    .optional()
+    .isInt({ min: 1 })
+    .withMessage('durationDays must be a positive integer.'),
+  body('inclusions').optional().isArray().withMessage('inclusions must be an array.'),
+  body('images').optional().isArray().withMessage('images must be an array.'),
+];
+
+const updatePkgRules = [
+  body('title').optional().trim().notEmpty().withMessage('Title cannot be empty.'),
+  body('price').optional().isNumeric().withMessage('Price must be a number.'),
+  body('durationDays')
+    .optional()
+    .isInt({ min: 1 })
+    .withMessage('durationDays must be a positive integer.'),
+  body('inclusions').optional().isArray().withMessage('inclusions must be an array.'),
+  body('images').optional().isArray().withMessage('images must be an array.'),
+];
+
+// NOTE: specific route (/destination/:id) must come before the wildcard (/:id)
+router.get('/destination/:destinationId', getPackagesByDestination);
+router.get('/:id', getPackageById);
+router.post('/', authMiddleware, pkgRules, createPackage);
+router.put('/:id', authMiddleware, updatePkgRules, updatePackage);
+router.delete('/:id', authMiddleware, deletePackage);
+
+export default router;
