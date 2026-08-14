@@ -24,9 +24,20 @@ export default function ItineraryView() {
     },
   });
 
+  const favoritesQuery = useQuery({
+    queryKey: ['itineraries', 'favorites'],
+    queryFn: () => api.get('/itineraries/favorites').then((r) => r.data.data ?? []),
+    enabled: !!user,
+  });
+
+  const isFavorited = !!user && !!favoritesQuery.data?.some((item) => item._id === id);
+
   const favMutation = useMutation({
     mutationFn: () => api.post(`/itineraries/${id}/favorite`).then((r) => r.data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['itinerary', id] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['itinerary', id] });
+      qc.invalidateQueries({ queryKey: ['itineraries', 'favorites'] });
+    },
   });
 
   if (isPending) {
@@ -87,9 +98,14 @@ export default function ItineraryView() {
               <button
                 onClick={() => favMutation.mutate()}
                 disabled={favMutation.isPending}
-                className="btn-secondary btn-sm gap-1.5 border-rose-200 text-rose-600 hover:bg-rose-50"
+                className={`btn-secondary btn-sm gap-1.5 ${
+                  isFavorited
+                    ? 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100'
+                    : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
               >
-                <Heart className="h-3.5 w-3.5" /> Favorite
+                <Heart className={`h-3.5 w-3.5 ${isFavorited ? 'fill-rose-500 text-rose-500' : ''}`} />
+                {isFavorited ? 'Favorited' : 'Favorite'}
               </button>
             )}
             {canClone && user && (

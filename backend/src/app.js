@@ -44,6 +44,15 @@ if (config.env !== 'test') {
   app.use(morgan('dev'));
 }
 
+app.get('/', (_req, res) => {
+  res.status(200).json({
+    name: 'TravelTrove API',
+    status: 'ok',
+    environment: config.env,
+    message: 'Use the frontend app at http://localhost:5173 or hit /api routes.',
+  });
+});
+
 app.use('/api', routes);
 
 app.use(notFound);

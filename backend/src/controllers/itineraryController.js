@@ -150,7 +150,11 @@ export const toggleFavorite = async (req, res) => {
       Itinerary.updateOne({ _id: itineraryId }, { $inc: { favoritesCount: -1 } }),
     ]);
     const updated = await Itinerary.findById(itineraryId).select('favoritesCount');
-    return res.status(200).json({ favorited: false, favoritesCount: updated.favoritesCount });
+    return res.status(200).json({
+      favorited: false,
+      isFavorited: false,
+      favoritesCount: updated.favoritesCount,
+    });
   }
 
   // Favorite: insert doc and increment counter atomically.
@@ -169,7 +173,11 @@ export const toggleFavorite = async (req, res) => {
   }
 
   const updated = await Itinerary.findById(itineraryId).select('favoritesCount');
-  return res.status(200).json({ favorited: true, favoritesCount: updated.favoritesCount });
+  return res.status(200).json({
+    favorited: true,
+    isFavorited: true,
+    favoritesCount: updated.favoritesCount,
+  });
 };
 
 // ── GET /api/itineraries/favorites ────────────────────────────────────────

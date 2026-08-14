@@ -16,40 +16,67 @@ const SUMMARY_TTL  = 24 * 60 * 60 * 1000; // 24 hours
 
 // ── POST /api/ai/generate-itinerary ───────────────────────────────────────
 export const generateItineraryEndpoint = async (req, res) => {
-  const { destinationId, days = 3, budget, interests = [] } = req.body;
+  try {
+    const { destinationId, days = 3, budget, interests = [] } = req.body;
 
-  if (!destinationId) {
-    return res.status(400).json({ message: 'destinationId is required.' });
+    if (!destinationId) {
+      return res.status(400).json({ message: 'destinationId is required.' });
+    }
+
+    const parsedDays = Number(days);
+    if (!Number.isInteger(parsedDays) || parsedDays < 1 || parsedDays > 14) {
+      return res.status(400).json({ message: 'days must be an integer between 1 and 14.' });
+    }
+
+    const parsedBudget = budget === '' || budget === null || budget === undefined
+      ? undefined
+      : Number(budget);
+
+    if (budget !== undefined && budget !== null && budget !== '' && (!Number.isFinite(parsedBudget) || parsedBudget < 0)) {
+      return res.status(400).json({ message: 'budget must be a non-negative number when provided.' });
+    }
+
+    const normalizedInterests = Array.isArray(interests)
+      ? interests
+      : typeof interests === 'string'
+        ? interests.split(',').map((value) => value.trim()).filter(Boolean)
+        : [];
+
+    const destination = await Destination.findById(destinationId).select('name');
+    if (!destination) {
+      return res.status(404).json({ message: 'Destination not found.' });
+    }
+
+    const result = await generateItinerary(
+      destination.name,
+      parsedDays,
+      parsedBudget,
+      normalizedInterests,
+    );
+
+    // Return WITHOUT saving — the frontend presents this for user review/editing
+    // before they explicitly POST to /api/itineraries to create it.
+    return res.status(200).json({
+      data: {
+        suggestedTitle: `${destination.name} — ${parsedDays} Day Itinerary`,
+        destinationId: destination._id,
+        destinationName: destination.name,
+        days: result.days,
+      },
+      meta: {
+        daysCount: result.days.length,
+        activityCount: result.days.reduce((sum, day) => sum + day.activities.length, 0),
+        note: 'This itinerary has not been saved yet. POST to /api/itineraries to save it.',
+      },
+    });
+  } catch (error) {
+    const message = error?.message || 'AI generation failed, please try again';
+    if (message.toLowerCase().includes('gemini') || message.toLowerCase().includes('api key')) {
+      return res.status(500).json({ message: 'AI generation failed, please try again' });
+    }
+
+    return res.status(500).json({ message: 'AI generation failed, please try again' });
   }
-  if (!Number.isInteger(Number(days)) || Number(days) < 1 || Number(days) > 14) {
-    return res.status(400).json({ message: 'days must be an integer between 1 and 14.' });
-  }
-
-  const destination = await Destination.findById(destinationId);
-  if (!destination) return res.status(404).json({ message: 'Destination not found.' });
-
-  const result = await generateItinerary(
-    destination.name,
-    Number(days),
-    budget,
-    Array.isArray(interests) ? interests : [],
-  );
-
-  // Return WITHOUT saving — the frontend presents this for user review/editing
-  // before they explicitly POST to /api/itineraries to create it.
-  return res.status(200).json({
-    data: {
-      suggestedTitle: `${destination.name} — ${days} Day Itinerary`,
-      destinationId: destination._id,
-      destinationName: destination.name,
-      days: result.days,
-    },
-    meta: {
-      daysCount: result.days.length,
-      activityCount: result.days.reduce((s, d) => s + d.activities.length, 0),
-      note: 'This itinerary has not been saved yet. POST to /api/itineraries to save it.',
-    },
-  });
 };
 
 // ── POST /api/ai/chat ──────────────────────────────────────────────────────

@@ -1,7 +1,7 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import config from '../config/index.js';
 
-const genAI = new GoogleGenerativeAI(config.geminiApiKey);
+const genAI = config.geminiApiKey ? new GoogleGenerativeAI(config.geminiApiKey) : null;
 
 // ── Function declarations ──────────────────────────────────────────────────
 
@@ -25,7 +25,7 @@ const ITINERARY_DECLARATION = {
               description: '4–6 activities for this day.',
               items: {
                 type: 'object',
-                required: ['title'],
+                required: ['time', 'title', 'location', 'notes', 'cost'],
                 properties: {
                   time:     { type: 'string', description: 'e.g. "09:00 AM"' },
                   title:    { type: 'string', description: 'Short activity name' },
@@ -67,38 +67,84 @@ const SUMMARIZE_DECLARATION = {
 
 const validateItineraryStructure = (args) => {
   if (!args || typeof args !== 'object') {
-    throw new Error('Gemini returned non-object itinerary args.');
+    throw new Error('Gemini returned a non-object itinerary payload.');
   }
+
   if (!Array.isArray(args.days) || args.days.length === 0) {
-    throw new Error('Gemini returned empty or missing days array.');
+    throw new Error('Gemini returned an empty or missing days array.');
   }
+
   for (const day of args.days) {
-    if (typeof day.dayNumber !== 'number') {
+    if (!day || typeof day !== 'object') {
+      throw new Error('Gemini returned a malformed day entry.');
+    }
+
+    if (typeof day.dayNumber !== 'number' || day.dayNumber < 1) {
       throw new Error('Gemini returned a day without a valid dayNumber.');
     }
+
     if (!Array.isArray(day.activities)) {
       throw new Error(`Day ${day.dayNumber} is missing an activities array.`);
     }
-    for (const act of day.activities) {
-      if (!act.title || typeof act.title !== 'string') {
-        throw new Error(`Day ${day.dayNumber} has an activity missing a title.`);
+
+    for (const [index, act] of day.activities.entries()) {
+      if (!act || typeof act !== 'object') {
+        throw new Error(`Day ${day.dayNumber} activity ${index + 1} is malformed.`);
+      }
+
+      if (typeof act.time !== 'string' || act.time.trim().length === 0) {
+        throw new Error(`Day ${day.dayNumber} activity ${index + 1} is missing a valid time.`);
+      }
+      if (typeof act.title !== 'string' || act.title.trim().length === 0) {
+        throw new Error(`Day ${day.dayNumber} activity ${index + 1} is missing a valid title.`);
+      }
+      if (typeof act.location !== 'string' || act.location.trim().length === 0) {
+        throw new Error(`Day ${day.dayNumber} activity ${index + 1} is missing a valid location.`);
+      }
+      if (typeof act.notes !== 'string' || act.notes.trim().length === 0) {
+        throw new Error(`Day ${day.dayNumber} activity ${index + 1} is missing a valid notes field.`);
+      }
+      if (typeof act.cost !== 'number' || Number.isNaN(act.cost)) {
+        throw new Error(`Day ${day.dayNumber} activity ${index + 1} is missing a valid cost.`);
       }
     }
   }
 };
 
+const toInterestList = (interests = []) => {
+  if (Array.isArray(interests)) {
+    return interests.map((value) => String(value).trim()).filter(Boolean);
+  }
+
+  if (typeof interests === 'string') {
+    return interests
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean);
+  }
+
+  return [];
+};
+
 // ── generateItinerary ──────────────────────────────────────────────────────
 
 export const generateItinerary = async (destinationName, days, budget, interests = []) => {
-  if (!config.geminiApiKey) {
+  if (!genAI || !config.geminiApiKey) {
     throw new Error('GEMINI_API_KEY is not configured.');
   }
 
-  const budgetStr   = budget ? `₹${budget} total per person` : 'moderate budget';
-  const interestStr = interests.length ? interests.join(', ') : 'general sightseeing';
+  const normalizedDays = Number(days);
+  if (!Number.isInteger(normalizedDays) || normalizedDays < 1 || normalizedDays > 14) {
+    throw new Error('days must be an integer between 1 and 14.');
+  }
+
+  const cleanInterests = toInterestList(interests);
+  const budgetText = budget !== undefined && budget !== null && budget !== ''
+    ? `Total trip budget should stay around ₹${Number(budget)} in total.`
+    : 'No total budget cap was provided, so keep costs realistic and flexible.';
 
   const model = genAI.getGenerativeModel({
-    model: 'gemini-1.5-flash',
+    model: 'gemini-flash-latest',
     tools: [{ functionDeclarations: [ITINERARY_DECLARATION] }],
     toolConfig: {
       functionCallingConfig: {
@@ -108,31 +154,42 @@ export const generateItinerary = async (destinationName, days, budget, interests
     },
   });
 
-  const prompt =
-    `Create a detailed ${days}-day travel itinerary for ${destinationName}.\n` +
-    `Budget: ${budgetStr}\n` +
-    `Interests: ${interestStr}\n\n` +
-    `Guidelines:\n` +
-    `- 4–6 activities per day with realistic timings (morning, afternoon, evening)\n` +
-    `- Specific real places in ${destinationName} — actual restaurant names, museums, markets, etc.\n` +
-    `- Cost estimates in INR based on typical tourist prices\n` +
-    `- Include local food experiences, not just tourist traps\n` +
-    `- Notes field should have actionable tips (best time to visit, booking required, etc.)`;
+  const prompt = `Create a structured ${normalizedDays}-day travel itinerary for ${destinationName}.\n` +
+    `${budgetText}\n` +
+    `Interests: ${cleanInterests.length ? cleanInterests.join(', ') : 'general sightseeing, local food, and cultural experiences'}\n\n` +
+    'Follow these rules strictly:\n' +
+    '- Return a day-by-day itinerary using the save_itinerary function call\n' +
+    '- Use real places in the destination when possible\n' +
+    '- Include 4 to 6 activities each day with realistic timing\n' +
+    '- Each activity must include time, title, location, notes, and cost in INR\n' +
+    '- Keep the cost as a number, not a string\n' +
+    '- Return all days in order, starting with dayNumber 1\n' +
+    '- Include practical notes like best time to visit, booking tips, and local insights';
 
   const result = await model.generateContent(prompt);
   const response = result.response;
 
-  const functionCalls = response.functionCalls();
-  if (!functionCalls || functionCalls.length === 0) {
-    throw new Error(
-      'Gemini did not call the itinerary function. Finish reason: ' +
-        response.candidates?.[0]?.finishReason
-    );
+  const functionCalls = typeof response.functionCalls === 'function' ? response.functionCalls() : [];
+  const toolCall = functionCalls?.[0] ?? response?.candidates?.[0]?.content?.parts?.find((part) => part.functionCall)?.functionCall;
+
+  if (!toolCall) {
+    const rawText = typeof response.text === 'function' ? response.text() : '';
+    if (rawText) {
+      try {
+        const parsed = JSON.parse(rawText);
+        validateItineraryStructure(parsed);
+        return parsed;
+      } catch {
+        // Fall through to a clear validation error below.
+      }
+    }
+
+    throw new Error('Gemini did not return the required itinerary function call.');
   }
 
-  const args = functionCalls[0].args;
+  const args = toolCall.args;
   validateItineraryStructure(args);
-  return args; // { days: [{ dayNumber, activities: [...] }] }
+  return args;
 };
 
 // ── summarizeReviews ───────────────────────────────────────────────────────
@@ -149,7 +206,7 @@ export const summarizeReviews = async (reviewTexts = []) => {
     .join('\n\n');
 
   const model = genAI.getGenerativeModel({
-    model: 'gemini-1.5-flash',
+    model: 'gemini-flash-latest',
     tools: [{ functionDeclarations: [SUMMARIZE_DECLARATION] }],
     toolConfig: {
       functionCallingConfig: {
@@ -209,7 +266,7 @@ export const chatAssistant = async (userMessage, conversationHistory = [], conte
     }));
 
   const model = genAI.getGenerativeModel({
-    model: 'gemini-1.5-flash',
+    model: 'gemini-flash-latest',
     systemInstruction: systemPrompt,
     generationConfig: { maxOutputTokens: 1024 },
   });
