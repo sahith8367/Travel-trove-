@@ -24,7 +24,6 @@ const config = {
     keyId: process.env.RAZORPAY_KEY_ID || '',
     keySecret: process.env.RAZORPAY_KEY_SECRET || '',
   },
-  geminiApiKey: process.env.GEMINI_API_KEY || '',
 };
 
 export default config;

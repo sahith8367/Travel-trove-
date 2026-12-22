@@ -11,9 +11,10 @@
     "dev": "nodemon server.js",
     "start": "node server.js",
     "seed": "node src/scripts/seed.js",
+    "seed:mock": "node src/scripts/seedMockData.js",
+    "test": "node src/scripts/testFlows.mjs",
     "test:booking": "node src/scripts/testBooking.js",
-    "test:chat": "node src/scripts/testChat.js",
-    "test:ai": "node src/scripts/testAI.js"
+    "test:chat": "node src/scripts/testChat.js"
   },
   "keywords": [
     "travel",
@@ -22,8 +23,6 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.116.0",
-    "@google/generative-ai": "^0.24.1",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
