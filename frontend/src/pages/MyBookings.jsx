@@ -29,7 +29,7 @@ function CancelDialog({ booking, onConfirm, onClose, isPending }) {
         <div className="px-6 py-5 space-y-4">
           <p className="text-sm text-slate-700">
             Are you sure you want to cancel{' '}
-            <span className="font-semibold">{booking.packageId?.name ?? booking.itineraryId?.title ?? 'this booking'}</span>?
+            <span className="font-semibold">{booking.packageId?.title ?? booking.itineraryId?.title ?? 'this booking'}</span>?
           </p>
           <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 text-xs text-amber-800 space-y-1.5">
             <p className="font-semibold text-amber-900">Refund Policy</p>
@@ -60,10 +60,22 @@ function CancelDialog({ booking, onConfirm, onClose, isPending }) {
 function BookingCard({ booking, onCancel }) {
   const badgeCls = STATUS_BADGE[booking.status] ?? 'badge-muted';
   const label = booking.packageId?.title ?? booking.itineraryId?.title ?? '—';
-  const destName = booking.destinationId?.name ?? null;
-  const formattedDate = booking.travelStartDate
+  const destName = booking.destinationId?.name
+    ? `${booking.destinationId.name}${booking.destinationId.country ? `, ${booking.destinationId.country}` : ''}`
+    : null;
+  const formattedStart = booking.travelStartDate
     ? new Date(booking.travelStartDate).toLocaleDateString(undefined, { dateStyle: 'medium' })
     : null;
+  const formattedEnd = booking.travelEndDate
+    ? new Date(booking.travelEndDate).toLocaleDateString(undefined, { dateStyle: 'medium' })
+    : null;
+  const formattedDate = formattedStart
+    ? (formattedEnd ? `${formattedStart} – ${formattedEnd}` : formattedStart)
+    : null;
+  const paymentRef =
+    booking.paymentId && typeof booking.paymentId === 'object'
+      ? (booking.paymentId.providerPaymentId || booking.paymentId.providerOrderId || booking.paymentId._id)
+      : booking.paymentId;
 
   return (
     <div className="card p-5">
@@ -92,9 +104,9 @@ function BookingCard({ booking, onCancel }) {
                 <CreditCard className="h-3.5 w-3.5" /> ₹{booking.totalAmount.toLocaleString()}
               </span>
             )}
-            {booking.paymentId && (
+            {paymentRef && (
               <span className="flex items-center gap-1.5 font-mono text-slate-400">
-                <Tag className="h-3.5 w-3.5" /> {booking.paymentId}
+                <Tag className="h-3.5 w-3.5" /> {paymentRef}
               </span>
             )}
           </div>
@@ -116,8 +128,9 @@ function BookingCard({ booking, onCancel }) {
 export default function MyBookings() {
   const qc = useQueryClient();
   const [cancelTarget, setCancelTarget] = useState(null);
+  const [actionError, setActionError] = useState('');
 
-  const { data, isPending } = useQuery({
+  const { data, isPending, isError, error } = useQuery({
     queryKey: ['bookings', 'mine'],
     queryFn:  () => api.get('/bookings/mine').then((r) => r.data.data),
   });
@@ -125,7 +138,12 @@ export default function MyBookings() {
   const cancelMutation = useMutation({
     mutationFn: (id) => api.post(`/bookings/${id}/cancel`).then((r) => r.data),
     onSuccess:  () => {
+      setActionError('');
       qc.invalidateQueries({ queryKey: ['bookings', 'mine'] });
+      setCancelTarget(null);
+    },
+    onError: (err) => {
+      setActionError(err.response?.data?.message || 'Failed to cancel booking.');
       setCancelTarget(null);
     },
   });
@@ -143,9 +161,22 @@ export default function MyBookings() {
 
       <h1 className="mb-6 page-heading">My Bookings</h1>
 
+      {actionError && (
+        <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {actionError}
+        </div>
+      )}
+
       {isPending ? (
         <div className="flex h-32 items-center justify-center">
           <Loader2 className="h-6 w-6 animate-spin text-brand-600" />
+        </div>
+      ) : isError ? (
+        <div className="card border-rose-200 bg-rose-50 p-8 text-center">
+          <p className="font-semibold text-rose-700">Could not load bookings</p>
+          <p className="mt-1 text-sm text-rose-600">
+            {error?.response?.data?.message || 'Please try again in a moment.'}
+          </p>
         </div>
       ) : !data?.length ? (
         <div className="empty-state">

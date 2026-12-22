@@ -4,11 +4,15 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { api } from '../api/axiosInstance.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import AIAssistantWidget from '../components/AIAssistantWidget.jsx';
 import {
-  MapPin, Star, Calendar, Users, Package2, Copy, Heart,
-  Hotel, UtensilsCrossed, X, Loader2, ChevronLeft, Sparkles, CheckCircle2,
+  MapPin, Star, Calendar, Users, Package2, Copy, Heart, Share2, Compass,
+  Hotel, UtensilsCrossed, X, Loader2, ChevronLeft, Sparkles, CheckCircle2, BookOpen,
 } from 'lucide-react';
+
+const todayISO = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 // ── Booking Modal ────────────────────────────────────────────────────────────
 function BookingModal({ pkg, destinationId, onClose }) {
@@ -34,6 +38,17 @@ function BookingModal({ pkg, destinationId, onClose }) {
     });
 
   const onSubmit = async ({ travelStartDate, travelEndDate, numTravelers }) => {
+    setErrMsg('');
+    if (travelStartDate < todayISO()) {
+      setErrMsg('Trip start date cannot be before today.');
+      setStep('error');
+      return;
+    }
+    if (travelEndDate < travelStartDate) {
+      setErrMsg('Trip end date cannot be before the start date.');
+      setStep('error');
+      return;
+    }
     setStep('processing');
     try {
       const { data: bData } = await api.post('/bookings', {
@@ -87,13 +102,13 @@ function BookingModal({ pkg, destinationId, onClose }) {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="label-xs">Start Date</label>
-                  <input type="date" className="input-sm"
+                  <input type="date" min={todayISO()} className="input-sm"
                     {...register('travelStartDate', { required: 'Required' })} />
                   {errors.travelStartDate && <p className="field-error">{errors.travelStartDate.message}</p>}
                 </div>
                 <div>
                   <label className="label-xs">End Date</label>
-                  <input type="date" className="input-sm"
+                  <input type="date" min={watch('travelStartDate') || todayISO()} className="input-sm"
                     {...register('travelEndDate', { required: 'Required' })} />
                   {errors.travelEndDate && <p className="field-error">{errors.travelEndDate.message}</p>}
                 </div>
@@ -163,21 +178,41 @@ function Stars({ rating }) {
   );
 }
 
-const TABS = ['Packages', 'Itineraries', 'Places', 'Reviews'];
+const TABS = ['Overview', 'Packages', 'Itineraries', 'Places', 'Reviews'];
 
 export default function DestinationDetail() {
   const { id }     = useParams();
   const { user }   = useAuth();
   const qc         = useQueryClient();
-  const [tab, setTab] = useState('Packages');
+  const [tab, setTab] = useState('Overview');
   const [bookingPkg, setBookingPkg] = useState(null);
   const [placeType, setPlaceType]   = useState('');
-  const [aiSummary, setAiSummary]   = useState(null);
-  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [notice, setNotice]         = useState('');
+  const [loginPrompt, setLoginPrompt] = useState('');
+  const [revLocationFilter, setRevLocationFilter] = useState('');
+  const [revActivityFilter, setRevActivityFilter] = useState('');
 
-  const { data: destData, isPending: destLoading } = useQuery({
+  const { data: destData, isPending: destLoading, isError: destError } = useQuery({
     queryKey: ['destination', id],
     queryFn:  () => api.get(`/destinations/${id}`).then((r) => r.data.data),
+    retry: false,
+  });
+
+  const { data: favGuides } = useQuery({
+    queryKey: ['destinations', 'favorites'],
+    queryFn:  () => api.get('/destinations/favorites').then((r) => r.data.data ?? []),
+    enabled: !!user,
+  });
+
+  const isGuideFav = !!user && !!favGuides?.some((g) => g._id === id);
+
+  const favGuideMutation = useMutation({
+    mutationFn: () => api.post(`/destinations/${id}/favorite`).then((r) => r.data),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['destinations', 'favorites'] });
+      setNotice(res.favorited ? 'Guide saved to favourites.' : 'Guide removed from favourites.');
+      setTimeout(() => setNotice(''), 3000);
+    },
   });
 
   const destination     = destData;
@@ -187,35 +222,61 @@ export default function DestinationDetail() {
   const { data: placesData } = useQuery({
     queryKey: ['places', id, placeType],
     queryFn:  () => api.get('/places/destination/' + id, { params: placeType ? { type: placeType } : {} }).then((r) => r.data.data),
-    enabled: tab === 'Places',
+    enabled: tab === 'Places' || tab === 'Overview',
   });
 
   const { data: reviewsData } = useQuery({
-    queryKey: ['reviews', 'destination', id],
-    queryFn:  () => api.get('/reviews', { params: { targetType: 'destination', targetId: id, limit: 20 } }).then((r) => r.data),
+    queryKey: ['reviews', 'destination', id, revLocationFilter, revActivityFilter],
+    queryFn:  () => api.get('/reviews', {
+      params: {
+        targetType: 'destination',
+        targetId: id,
+        limit: 30,
+        ...(revLocationFilter.trim() ? { location: revLocationFilter.trim() } : {}),
+        ...(revActivityFilter.trim() ? { activity: revActivityFilter.trim() } : {}),
+      },
+    }).then((r) => r.data),
     enabled: tab === 'Reviews',
   });
 
   const cloneMutation = useMutation({
     mutationFn: (itinId) => api.post(`/itineraries/${itinId}/clone`).then((r) => r.data),
-    onSuccess: () => { alert(`Cloned! View it in My Itineraries.`); },
+    onSuccess: () => { setNotice('Itinerary cloned! View it in Itineraries.'); setTimeout(() => setNotice(''), 3500); },
   });
 
-  const { register: regRev, handleSubmit: submitRev, reset: resetRev, formState: { isSubmitting: revSubmitting } } = useForm({ defaultValues: { rating: 5, text: '' } });
+  const { register: regRev, handleSubmit: submitRev, reset: resetRev, formState: { isSubmitting: revSubmitting } } = useForm({
+    defaultValues: { rating: 5, text: '', location: '', activity: '' },
+  });
   const reviewMutation = useMutation({
     mutationFn: (body) => api.post('/reviews', body).then((r) => r.data),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['reviews', 'destination', id] }); resetRev({ rating: 5, text: '' }); },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['reviews', 'destination', id] });
+      resetRev({ rating: 5, text: '', location: '', activity: '' });
+    },
   });
 
-  const handleAiSummary = async () => {
-    setSummaryLoading(true);
+  const handleSaveGuide = () => {
+    if (!user) {
+      setLoginPrompt('Please log in to save favourite guides.');
+      return;
+    }
+    setLoginPrompt('');
+    favGuideMutation.mutate();
+  };
+
+  const handleShare = async () => {
+    const url = window.location.href;
     try {
-      const { data } = await api.post('/ai/summarize-reviews', { targetType: 'destination', targetId: id });
-      setAiSummary(data);
-    } catch (err) {
-      setAiSummary({ error: err.response?.data?.message || 'Failed to summarize.' });
-    } finally {
-      setSummaryLoading(false);
+      if (navigator.share) {
+        await navigator.share({ title: destination?.name, text: `Check out ${destination?.name} on Traveltrove!`, url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        setNotice('Guide link copied to clipboard!');
+        setTimeout(() => setNotice(''), 3000);
+      }
+    } catch {
+      setNotice('Share link ready: ' + url);
+      setTimeout(() => setNotice(''), 4000);
     }
   };
 
@@ -227,7 +288,15 @@ export default function DestinationDetail() {
     );
   }
 
-  if (!destination) return <p className="text-center py-20 text-slate-500">Destination not found.</p>;
+  if (destError || !destination) {
+    return (
+      <div className="card border-rose-200 bg-rose-50 p-10 text-center" role="alert">
+        <p className="font-bold text-rose-700 text-lg">This guide is unavailable.</p>
+        <p className="mt-1 text-sm text-rose-600">The destination guide you requested could not be found or is temporarily unavailable.</p>
+        <Link to="/" className="mt-4 inline-block text-sm font-medium text-brand-600 hover:underline">← Back to Guides</Link>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -258,41 +327,126 @@ export default function DestinationDetail() {
         </div>
       </div>
 
-      {/* Meta badges */}
-      <div className="mb-5 flex flex-wrap gap-2">
-        {destination.avgBudgetPerDay && (
-          <span className="badge bg-accent-50 text-accent-700 ring-1 ring-accent-200/80 text-sm px-3 py-1">
-            ₹{destination.avgBudgetPerDay.toLocaleString()}/day
-          </span>
-        )}
-        {destination.bestSeasons?.map((s) => (
-          <span key={s} className="badge-warning gap-1 px-3 py-1">
-            <Calendar className="h-3 w-3" />{s}
-          </span>
-        ))}
-        {destination.tags?.map((t) => (
-          <span key={t} className="badge-muted px-3 py-1">{t}</span>
-        ))}
+      {/* Meta badges + actions */}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          {destination.avgBudgetPerDay && (
+            <span className="badge bg-accent-50 text-accent-700 ring-1 ring-accent-200/80 text-sm px-3 py-1">
+              ₹{destination.avgBudgetPerDay.toLocaleString()}/day
+            </span>
+          )}
+          {destination.bestSeasons?.map((s) => (
+            <span key={s} className="badge-warning gap-1 px-3 py-1">
+              <Calendar className="h-3 w-3" aria-hidden="true" />{s}
+            </span>
+          ))}
+          {destination.tags?.map((t) => (
+            <span key={t} className="badge-muted px-3 py-1">{t}</span>
+          ))}
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            onClick={handleSaveGuide}
+            disabled={favGuideMutation.isPending}
+            className={`btn-secondary btn-sm gap-1.5 ${isGuideFav ? 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100' : ''}`}
+          >
+            <Heart className={`h-3.5 w-3.5 ${isGuideFav ? 'fill-rose-500 text-rose-500' : ''}`} aria-hidden="true" />
+            {isGuideFav ? 'Saved' : 'Save Guide'}
+          </button>
+          <button onClick={handleShare} className="btn-secondary btn-sm gap-1.5">
+            <Share2 className="h-3.5 w-3.5" aria-hidden="true" /> Share
+          </button>
+          <Link to={`/itineraries/new?destinationId=${id}`} className="btn-primary btn-sm">
+            Plan Trip Here
+          </Link>
+        </div>
       </div>
 
+      {notice && (
+        <div role="status" aria-live="polite" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-700">
+          {notice}
+        </div>
+      )}
+      {loginPrompt && (
+        <div role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
+          {loginPrompt} <Link to="/login" className="font-semibold text-brand-700 underline">Log in</Link>
+        </div>
+      )}
+
       {destination.description && (
-        <p className="mb-6 text-slate-600 max-w-2xl leading-relaxed">{destination.description}</p>
+        <p className="mb-6 text-slate-600 max-w-3xl leading-relaxed">{destination.description}</p>
       )}
 
       {/* Tabs */}
-      <div className="mb-6">
-        <div className="tab-nav w-fit">
+      <div className="mb-6 overflow-x-auto">
+        <div className="tab-nav w-fit" role="tablist" aria-label="Destination guide sections">
           {TABS.map((t) => (
             <button
               key={t}
+              role="tab"
+              aria-selected={tab === t}
               onClick={() => setTab(t)}
-              className={`tab-btn ${tab === t ? 'tab-active' : ''}`}
+              className={`tab-btn whitespace-nowrap ${tab === t ? 'tab-active' : ''}`}
             >
               {t}
             </button>
           ))}
         </div>
       </div>
+
+      {/* ── OVERVIEW (History, Culture, Attractions, Activities) ── */}
+      {tab === 'Overview' && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="card p-5">
+            <h2 className="mb-2 flex items-center gap-2 font-bold text-slate-900">
+              <BookOpen className="h-4 w-4 text-brand-600" aria-hidden="true" /> History
+            </h2>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              {destination.history || `${destination.name} offers a rich tapestry of local heritage and historic landmarks.`}
+            </p>
+          </div>
+          <div className="card p-5">
+            <h2 className="mb-2 flex items-center gap-2 font-bold text-slate-900">
+              <Sparkles className="h-4 w-4 text-accent-600" aria-hidden="true" /> Culture
+            </h2>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              {destination.culture || `Explore authentic traditions, cuisine, and vibrant community life in ${destination.name}.`}
+            </p>
+          </div>
+          <div className="card p-5">
+            <h2 className="mb-3 flex items-center gap-2 font-bold text-slate-900">
+              <MapPin className="h-4 w-4 text-brand-600" aria-hidden="true" /> Top Attractions
+            </h2>
+            {(destination.attractions ?? []).length > 0 ? (
+              <ul className="space-y-1.5 text-sm text-slate-700">
+                {destination.attractions.map((a, i) => (
+                  <li key={i} className="flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-brand-500 shrink-0" aria-hidden="true" /> {a}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-slate-500">Attractions coming soon.</p>
+            )}
+          </div>
+          <div className="card p-5">
+            <h2 className="mb-3 flex items-center gap-2 font-bold text-slate-900">
+              <Compass className="h-4 w-4 text-accent-600" aria-hidden="true" /> Activities & Adventures
+            </h2>
+            {(destination.activities ?? []).length > 0 ? (
+              <ul className="space-y-1.5 text-sm text-slate-700">
+                {destination.activities.map((a, i) => (
+                  <li key={i} className="flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-accent-500 shrink-0" aria-hidden="true" /> {a}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-slate-500">Activities coming soon.</p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ── PACKAGES ── */}
       {tab === 'Packages' && (
@@ -403,8 +557,8 @@ export default function DestinationDetail() {
       {/* ── PLACES ── */}
       {tab === 'Places' && (
         <div>
-          <div className="mb-4 flex gap-2">
-            {['', 'hotel', 'restaurant'].map((t) => (
+          <div className="mb-4 flex gap-2 flex-wrap">
+            {['', 'hotel', 'restaurant', 'activity'].map((t) => (
               <button
                 key={t}
                 onClick={() => setPlaceType(t)}
@@ -414,7 +568,7 @@ export default function DestinationDetail() {
                     : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
                 }`}
               >
-                {t === '' ? 'All' : t === 'hotel' ? '🏨 Hotels' : '🍽 Restaurants'}
+                {t === '' ? 'All' : t === 'hotel' ? 'Lodging' : t === 'restaurant' ? 'Dining' : 'Activities'}
               </button>
             ))}
           </div>
@@ -427,19 +581,24 @@ export default function DestinationDetail() {
               {(placesData ?? []).map((place) => (
                 <div key={place._id} className="card p-4">
                   <div className="flex items-start gap-3">
-                    <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${place.type === 'hotel' ? 'bg-brand-50' : 'bg-accent-50'}`}>
+                    <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                      place.type === 'hotel' ? 'bg-brand-50' : place.type === 'activity' ? 'bg-emerald-50' : 'bg-accent-50'
+                    }`}>
                       {place.type === 'hotel'
-                        ? <Hotel className="h-4 w-4 text-brand-600" />
-                        : <UtensilsCrossed className="h-4 w-4 text-accent-600" />
+                        ? <Hotel className="h-4 w-4 text-brand-600" aria-hidden="true" />
+                        : place.type === 'activity'
+                        ? <Compass className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                        : <UtensilsCrossed className="h-4 w-4 text-accent-600" aria-hidden="true" />
                       }
                     </div>
                     <div>
                       <p className="font-medium text-slate-900">{place.name}</p>
-                      {place.address && <p className="text-xs text-slate-500 mt-0.5">{place.address}</p>}
-                      {place.avgRating && (
+                      <p className="text-xs capitalize text-slate-400">{place.type === 'hotel' ? 'Lodging' : place.type === 'restaurant' ? 'Dining' : 'Activity'}</p>
+                      {place.description && <p className="text-xs text-slate-600 mt-1">{place.description}</p>}
+                      {(place.avgRating ?? place.rating) && (
                         <div className="mt-1.5 flex items-center gap-1">
-                          <Stars rating={place.avgRating} />
-                          <span className="text-xs text-slate-500">{place.avgRating}</span>
+                          <Stars rating={place.avgRating ?? place.rating} />
+                          <span className="text-xs text-slate-500">{place.avgRating ?? place.rating}</span>
                         </div>
                       )}
                       {place.priceRange && (
@@ -457,57 +616,6 @@ export default function DestinationDetail() {
       {/* ── REVIEWS ── */}
       {tab === 'Reviews' && (
         <div className="space-y-5">
-          {/* AI Summary */}
-          <div className="card border-brand-200 p-4 bg-gradient-to-br from-brand-50 to-white">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-100">
-                  <Sparkles className="h-3.5 w-3.5 text-brand-600" />
-                </div>
-                <span className="text-sm font-semibold text-brand-800">AI Summary</span>
-              </div>
-              {!aiSummary && (
-                <button
-                  onClick={handleAiSummary}
-                  disabled={summaryLoading}
-                  className="btn-primary btn-sm gap-1.5"
-                >
-                  {summaryLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-                  Summarize Reviews
-                </button>
-              )}
-            </div>
-            {aiSummary ? (
-              aiSummary.error ? (
-                <p className="text-sm text-rose-600">{aiSummary.error}</p>
-              ) : aiSummary.data === null ? (
-                <p className="text-sm text-slate-600">{aiSummary.meta?.message}</p>
-              ) : (
-                <div>
-                  <div className="flex items-center gap-2 mb-2">
-                    <span className={`badge ${
-                      aiSummary.data.sentiment === 'positive' ? 'badge-success'
-                      : aiSummary.data.sentiment === 'negative' ? 'badge-danger'
-                      : 'badge-warning'
-                    }`}>
-                      {aiSummary.data.sentiment}
-                    </span>
-                    {aiSummary.meta?.fromCache && <span className="text-xs text-slate-400">cached</span>}
-                  </div>
-                  <ul className="space-y-1.5">
-                    {aiSummary.data.takeaways?.map((t, i) => (
-                      <li key={i} className="flex items-start gap-2 text-sm text-slate-700">
-                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" />{t}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )
-            ) : (
-              <p className="text-sm text-slate-500">Click to generate an AI summary from all reviews.</p>
-            )}
-          </div>
-
           {/* Stats */}
           {reviewsData && (
             <div className="flex items-center gap-3">
@@ -517,22 +625,58 @@ export default function DestinationDetail() {
             </div>
           )}
 
+          {/* Filters */}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <input
+              aria-label="Filter reviews by location"
+              className="input-sm"
+              placeholder="Filter by location (e.g. Bali)…"
+              value={revLocationFilter}
+              onChange={(e) => setRevLocationFilter(e.target.value)}
+            />
+            <input
+              aria-label="Filter reviews by activity"
+              className="input-sm"
+              placeholder="Filter by activity (e.g. snorkelling)…"
+              value={revActivityFilter}
+              onChange={(e) => setRevActivityFilter(e.target.value)}
+            />
+          </div>
+
           {/* Write review */}
-          {user && (
+          {user ? (
             <form
-              onSubmit={submitRev(async ({ rating, text }) => {
-                await reviewMutation.mutateAsync({ targetType: 'destination', targetId: id, rating: Number(rating), text });
+              onSubmit={submitRev(async ({ rating, text, location, activity }) => {
+                await reviewMutation.mutateAsync({
+                  targetType: 'destination',
+                  targetId: id,
+                  rating: Number(rating),
+                  text,
+                  location: location || destination.name,
+                  activity,
+                });
               })}
               className="card p-5 space-y-3"
             >
               <p className="text-sm font-semibold text-slate-800">Write a review</p>
-              <div className="flex items-center gap-3">
-                <label className="text-xs font-medium text-slate-500">Rating</label>
-                <select className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm focus:border-brand-500 focus:outline-none" {...regRev('rating')}>
-                  {[5,4,3,2,1].map((n) => <option key={n} value={n}>{n} ★</option>)}
-                </select>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <div>
+                  <label className="label-xs">Rating</label>
+                  <select className="input-sm" {...regRev('rating')}>
+                    {[5,4,3,2,1].map((n) => <option key={n} value={n}>{n} ★</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="label-xs">Location</label>
+                  <input className="input-sm" placeholder={destination.name} {...regRev('location')} />
+                </div>
+                <div>
+                  <label className="label-xs">Activity</label>
+                  <input className="input-sm" placeholder="e.g. Hiking" {...regRev('activity')} />
+                </div>
               </div>
               <textarea
+                aria-label="Review text"
                 className="input resize-none"
                 rows={3} placeholder="Share your experience…"
                 {...regRev('text')}
@@ -543,27 +687,32 @@ export default function DestinationDetail() {
                 {revSubmitting ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Submitting…</> : 'Submit Review'}
               </button>
             </form>
+          ) : (
+            <div className="card border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+              Please log in to write a review or rate this guide.{' '}
+              <Link to="/login" className="font-semibold text-brand-700 underline">Log in</Link>
+            </div>
           )}
 
           {/* List */}
           <div className="space-y-3">
-            {(reviewsData?.data ?? []).length === 0 && tab === 'Reviews' && !user && (
+            {(reviewsData?.data ?? []).length === 0 && (
               <div className="empty-state">
-                <p className="font-semibold text-slate-700">No reviews yet</p>
-                <p className="mt-1 text-sm text-slate-500">
-                  <Link to="/login" className="text-brand-600 hover:underline font-medium">Sign in</Link> to leave the first review.
-                </p>
+                <p className="font-semibold text-slate-700">No results found</p>
+                <p className="mt-1 text-sm text-slate-500">No reviews match your current filters.</p>
               </div>
             )}
             {(reviewsData?.data ?? []).map((rev) => (
               <div key={rev._id} className="card p-4">
                 <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <div className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-100 text-xs font-bold text-brand-700">
                       {(rev.userId?.name ?? '?')[0].toUpperCase()}
                     </div>
                     <span className="text-sm font-medium text-slate-800">{rev.userId?.name ?? 'Anonymous'}</span>
                     <Stars rating={rev.rating} />
+                    {rev.location && <span className="badge-muted">{rev.location}</span>}
+                    {rev.activity && <span className="badge-brand">{rev.activity}</span>}
                   </div>
                   <span className="text-xs text-slate-400">{new Date(rev.createdAt).toLocaleDateString()}</span>
                 </div>
@@ -574,8 +723,6 @@ export default function DestinationDetail() {
           </div>
         </div>
       )}
-
-      <AIAssistantWidget destinationId={id} />
     </div>
   );
 }

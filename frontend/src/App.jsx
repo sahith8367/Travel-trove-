@@ -14,34 +14,41 @@ import ItineraryView     from './pages/ItineraryView.jsx';
 import ChatRooms         from './pages/ChatRooms.jsx';
 import ChatRoom          from './pages/ChatRoom.jsx';
 import MyBookings        from './pages/MyBookings.jsx';
+import AdminDashboard    from './pages/AdminDashboard.jsx';
 import NotFound          from './pages/NotFound.jsx';
 
 const P = ({ children }) => <ProtectedRoute>{children}</ProtectedRoute>;
+const Shell = ({ children }) => <div className="mx-auto max-w-6xl px-4 py-8">{children}</div>;
 
 export default function App() {
   return (
     <ErrorBoundary>
       <div className="min-h-screen bg-sand-50 text-slate-900">
         <Navbar />
-        <main className="mx-auto max-w-6xl px-4 py-8">
+        <main id="main-content" className="w-full">
           <Routes>
-            {/* Public */}
-            <Route path="/"                    element={<Home />} />
-            <Route path="/login"               element={<Login />} />
-            <Route path="/signup"              element={<Signup />} />
-            <Route path="/destinations/:id"    element={<DestinationDetail />} />
-            <Route path="/itineraries/:id"     element={<ItineraryView />} />
+            {/* Full-width Home */}
+            <Route path="/" element={<Home />} />
 
-            {/* Protected */}
-            <Route path="/profile"              element={<P><Profile /></P>} />
-            <Route path="/itineraries"          element={<P><MyItineraries /></P>} />
-            <Route path="/itineraries/new"      element={<P><ItineraryBuilder /></P>} />
-            <Route path="/itineraries/:id/edit" element={<P><ItineraryBuilder /></P>} />
-            <Route path="/chat"                 element={<P><ChatRooms /></P>} />
-            <Route path="/chat/:roomId"         element={<P><ChatRoom /></P>} />
-            <Route path="/bookings"             element={<P><MyBookings /></P>} />
+            {/* Standard-width Public Pages */}
+            <Route path="/login"            element={<Shell><Login /></Shell>} />
+            <Route path="/signup"           element={<Shell><Signup /></Shell>} />
+            <Route path="/destinations/:id" element={<Shell><DestinationDetail /></Shell>} />
+            <Route path="/itineraries/new"  element={<Shell><ItineraryBuilder /></Shell>} />
+            <Route path="/itineraries/:id"  element={<Shell><ItineraryView /></Shell>} />
+            <Route path="/chat"             element={<Shell><ChatRooms /></Shell>} />
 
-            <Route path="*" element={<NotFound />} />
+            {/* Protected (Registered Users) */}
+            <Route path="/profile"              element={<Shell><P><Profile /></P></Shell>} />
+            <Route path="/itineraries"          element={<Shell><P><MyItineraries /></P></Shell>} />
+            <Route path="/itineraries/:id/edit" element={<Shell><P><ItineraryBuilder /></P></Shell>} />
+            <Route path="/chat/:roomId"         element={<Shell><P><ChatRoom /></P></Shell>} />
+            <Route path="/bookings"             element={<Shell><P><MyBookings /></P></Shell>} />
+
+            {/* Admin (also enforced server-side with 403 Permission denied) */}
+            <Route path="/admin" element={<Shell><AdminDashboard /></Shell>} />
+
+            <Route path="*" element={<Shell><NotFound /></Shell>} />
           </Routes>
         </main>
       </div>

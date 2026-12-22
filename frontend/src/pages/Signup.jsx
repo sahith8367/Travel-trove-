@@ -43,7 +43,7 @@ export default function Signup() {
       <div className="card p-6">
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
           {serverErr && (
-            <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700 border border-rose-200">{serverErr}</p>
+            <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700 border border-rose-200">{serverErr}</p>
           )}
 
           <div>

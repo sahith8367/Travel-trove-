@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/axiosInstance.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
-import { Send, ChevronLeft, Loader2, Users, UserPlus, X } from 'lucide-react';
+import { Send, ChevronLeft, Loader2, Users, UserPlus, X, Lock, Globe, Share2 } from 'lucide-react';
 
 // ── InvitePanel ───────────────────────────────────────────────────────────────
 function InvitePanel({ roomId, onClose }) {
@@ -114,8 +114,24 @@ export default function ChatRoom() {
   const [joined, setJoined]         = useState(false);
   const [socketErr, setSocketErr]   = useState('');
   const [showInvite, setShowInvite] = useState(false);
+  const [showSharePlan, setShowSharePlan] = useState(false);
   const typingTimerRef              = useRef({});
   const bottomRef                   = useRef(null);
+
+  const { data: myItineraries } = useQuery({
+    queryKey: ['itineraries', 'mine'],
+    queryFn:  () => api.get('/itineraries/mine').then((r) => r.data.data),
+    enabled:  showSharePlan,
+  });
+
+  const sharePlan = (itin) => {
+    if (!socket || !joined) return;
+    const text = `📋 Shared travel plan: ${itin.title} — ${window.location.origin}/itineraries/${itin._id}`;
+    socket.emit('send_message', { roomId, text }, (ack) => {
+      if (ack?.error) setSocketErr(ack.error);
+    });
+    setShowSharePlan(false);
+  };
 
   const { data: roomData } = useQuery({
     queryKey: ['chatroom', roomId],
@@ -203,14 +219,33 @@ export default function ChatRoom() {
           <ChevronLeft className="h-5 w-5" />
         </Link>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate font-bold text-slate-900">{roomData?.name ?? 'Chat Room'}</h1>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="truncate font-bold text-slate-900">{roomData?.name ?? 'Chat Room'}</h1>
+            {roomData && (
+              <span className={roomData.isPrivate ? 'badge-warning' : 'badge-success'}>
+                {roomData.isPrivate ? <><Lock className="h-3 w-3" aria-hidden="true" /> Private</> : <><Globe className="h-3 w-3" aria-hidden="true" /> Public</>}
+              </span>
+            )}
+          </div>
           {roomData?.members?.length > 0 && (
             <p className="flex items-center gap-1 text-xs text-slate-500">
-              <Users className="h-3 w-3" />
+              <Users className="h-3 w-3" aria-hidden="true" />
               {roomData.totalMemberCount ?? roomData.members.length} members
             </p>
           )}
         </div>
+        <button
+          onClick={() => { setShowSharePlan((v) => !v); setShowInvite(false); }}
+          title="Share travel plan"
+          className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all ${
+            showSharePlan
+              ? 'border-brand-300 bg-brand-50 text-brand-700'
+              : 'border-slate-200 bg-white text-slate-600 hover:border-brand-300 hover:text-brand-700'
+          }`}
+        >
+          <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+          Share Plan
+        </button>
         <button
           onClick={() => setShowInvite((v) => !v)}
           title="Invite someone"
@@ -234,6 +269,35 @@ export default function ChatRoom() {
       {/* Invite panel */}
       {showInvite && (
         <InvitePanel roomId={roomId} onClose={() => setShowInvite(false)} />
+      )}
+
+      {/* Share Travel Plan panel */}
+      {showSharePlan && (
+        <div className="mb-3 card p-4">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-sm font-semibold text-slate-700">Share a Travel Plan</span>
+            <button onClick={() => setShowSharePlan(false)} aria-label="Close share panel" className="rounded-lg p-1 hover:bg-slate-100 text-slate-400">
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+          {!myItineraries?.length ? (
+            <p className="text-xs text-slate-500">You have no saved itineraries yet. <Link to="/itineraries/new" className="text-brand-600 underline">Create one</Link>.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100 max-h-40 overflow-y-auto">
+              {myItineraries.map((it) => (
+                <li key={it._id}>
+                  <button
+                    onClick={() => sharePlan(it)}
+                    className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-sm hover:bg-brand-50"
+                  >
+                    <span className="font-medium text-slate-800 truncate">{it.title}</span>
+                    <span className="text-xs font-semibold text-brand-600 shrink-0 ml-2">Send</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
 
       {/* Messages */}
