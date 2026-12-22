@@ -1,215 +1,78 @@
-# TravelTrove
+# Traveltrove
 
-TravelTrove is a full-stack travel planning app built with the MERN stack. It supports destination discovery, itinerary creation, AI-assisted itinerary generation, favorites, and chat-style travel planning workflows.
+Traveltrove is a full-stack adventure travel planning web app built with the MERN stack (MongoDB, Express, React, Node.js). It supports destination guides, customisable trip itineraries, reviews & ratings, favourites, sharing, public/private travel groups with real-time chat, bookings, and role-based administration.
 
 ## Stack
 
 | Layer | Tech |
 | --- | --- |
-| Frontend | Vite, React, React Router, TailwindCSS |
-| Backend | Node.js, Express, MongoDB, Mongoose |
-| AI | Google Gemini via the Google Generative AI SDK |
-| Auth | JWT-based authentication |
+| Frontend | Vite, React, React Router, TanStack Query, TailwindCSS v4 |
+| Backend | Node.js, Express 5, MongoDB, Mongoose, Socket.io |
+| Auth & RBAC | JWT access + httpOnly refresh cookies, bcrypt password hashing, `user` / `admin` roles |
 | Payments | Razorpay integration hooks |
 
-## Key features
+## Features by Role
 
-- User signup/login and protected routes
-- Destination and package browsing
-- Itinerary creation and editing
-- AI-powered itinerary generation from destination, trip length, budget, and interests
-- Favoriting/unfavoriting itineraries
-- Public itinerary listing by destination
-- Chat and review summarization endpoints
-- Backend rate limiting for AI generation requests
-- Friendly API status endpoint
+### Visitor
+- Search destination guides from the home page sorted by relevance with photo & summary; shows **“No results found”** when nothing matches.
+- View full guide details: **History**, **Culture**, **Attractions**, **Lodging**, **Dining**, **Activities**, **Packages**, **Itineraries**, **Reviews & Ratings**. Shows **“This guide is unavailable.”** if missing.
+- Plan a customisable trip itinerary (`/itineraries/new`) with destination, dates, preferences, and live **lodging, dining, and activity recommendations** (shows an error if location is unavailable).
+- View **Public Travel Groups** (`/chat`).
+- Clear **“Please log in”** prompts when attempting to save favourites or submit reviews.
 
-## Current implementation status
+### Registered User
+- Register, log in, and log out.
+- Save **favourite guides and itineraries**, access them from any device, and **share** links with friends.
+- Rate and review **guides and itineraries**; filter reviews by **location** and **activity**.
+- Create **public or private** travel groups, invite users, join public groups, chat in real time, and **share travel plans** directly in chat. Uninvited users are blocked from joining private groups on the server.
+- Create, view, and cancel bookings.
 
-The project is now functional for the primary travel planning flow:
+### Administrator
+- Dedicated **Admin Dashboard** (`/admin`) to add, edit, and delete **destination guides** and **itineraries**, add **lodging/dining/activities**, and view or moderate **all reviews and ratings**.
+- All admin routes are protected server-side via `adminMiddleware`, returning **403 `Permission denied`** for non-admins.
 
-- Backend API runs on port 5000
-- Frontend runs on port 5173
-- MongoDB models and routes are wired up for destinations, itineraries, favorites, users, reviews, and chat
-- AI endpoint is protected and rate-limited
-- Itinerary generation validates structured output and returns a complete day-by-day plan
-- Users can favorite and unfavorite saved itineraries from the itinerary detail page
-- Real destination/place seed data is included for Dubai-based travel examples
+## Local Setup
 
-## Prerequisites
-
-- Node.js 20.19+ or 22.12+
-- npm
-- MongoDB instance or MongoDB Atlas connection
-- Google Gemini API key
-
-## Project structure
-
-```text
-travel-trove/
-├── backend/
-│   ├── src/
-│   │   ├── config/
-│   │   ├── controllers/
-│   │   ├── middleware/
-│   │   ├── models/
-│   │   ├── routes/
-│   │   ├── scripts/
-│   │   ├── services/
-│   │   ├── utils/
-│   │   ├── app.js
-│   │   └── server.js
-│   ├── .env
-│   ├── .env.example
-│   ├── package.json
-│   └── ...
-├── frontend/
-│   ├── src/
-│   ├── index.html
-│   ├── package.json
-│   ├── vite.config.js
-│   └── ...
-├── README.md
-├── .gitignore
-└── package.json
-```
-
-## Local setup
-
-Run both the backend and frontend in separate terminals.
+### Prerequisites
+- Node.js 20.19+ (tested on Node 24)
+- MongoDB running at `mongodb://localhost:27017`
 
 ### 1) Backend
-
 ```bash
 cd backend
 npm install
-copy .env.example .env   # or cp .env.example .env on macOS/Linux
-npm run dev
-```
-
-Required environment variables in `backend/.env`:
-
-```env
-PORT=5000
-MONGO_URI=your_mongodb_uri
-JWT_SECRET=your_jwt_secret
-JWT_REFRESH_SECRET=your_refresh_secret
-GEMINI_API_KEY=your_gemini_api_key
-RAZORPAY_KEY_ID=your_razorpay_key_id
-RAZORPAY_KEY_SECRET=your_razorpay_key_secret
-```
-
-Verify the backend is running:
-
-```bash
-curl http://localhost:5000/
-```
-
-Expected response:
-
-```json
-{"message":"TravelTrove API is running successfully."}
+copy .env.example .env   # Windows (or cp .env.example .env on macOS/Linux)
+npm run seed:mock        # populates 1,098 rich mock records (incl. Bali, Japan, beaches, admin & user)
+npm run dev              # starts API on http://localhost:5000
 ```
 
 ### 2) Frontend
-
 ```bash
 cd frontend
 npm install
-npm run dev
+npm run dev              # starts Vite on http://localhost:5173
 ```
 
-Open the app in a normal browser such as Chrome or Edge at:
+### Seeded Accounts
+| Role | Email | Password |
+| --- | --- | --- |
+| Registered User | `demo@traveltrove.com` | `Demo@1234` |
+| Administrator | `admin@traveltrove.com` | `Admin@1234` |
 
-```text
-http://localhost:5173
-```
-
-> Using the VS Code embedded browser may not behave like a real browser for external links or redirects. Opening the app in the default OS browser is recommended.
-
-## AI itinerary generation
-
-The AI generation flow uses the Gemini API to create a structured itinerary plan based on:
-
-- destination
-- number of days
-- budget
-- travel interests
-
-Protected route:
-
-```http
-POST /api/ai/generate-itinerary
-```
-
-This route requires authentication and enforces hourly AI rate limiting. The request body typically looks like:
-
-```json
-{
-  "destinationId": "64d123...",
-  "days": 4,
-  "budget": 2500,
-  "interests": ["beaches", "food", "culture"]
-}
-```
-
-## Main API routes
-
-### Auth
-
-- `POST /api/auth/signup`
-- `POST /api/auth/login`
-- `POST /api/auth/refresh`
-
-### Itineraries
-
-- `POST /api/itineraries`
-- `GET /api/itineraries/mine`
-- `GET /api/itineraries/favorites`
-- `GET /api/itineraries/:id`
-- `PUT /api/itineraries/:id`
-- `DELETE /api/itineraries/:id`
-- `POST /api/itineraries/:id/favorite`
-
-### AI
-
-- `POST /api/ai/generate-itinerary`
-- `POST /api/ai/chat`
-- `POST /api/ai/summarize-reviews`
-
-### Health
-
-- `GET /api/health`
-
-## Database and seed data
-
-The backend includes seed scripts to populate destinations, places, packages, and sample trip data. The app currently includes realistic Dubai-related place data and travel examples to help validate the UI and AI flow.
-
-Run the seed script:
-
+## Running Tests & Verification
+With the backend running on `http://localhost:5000`:
 ```bash
 cd backend
-npm run seed
+npm test
 ```
-
-## Build verification
-
 Production frontend build check:
-
 ```bash
 cd frontend
 npm run build
 ```
 
-## Notes
-
-- The app uses real backend data and protected route logic for itinerary saving and favorites.
-- The AI service uses Gemini and validates the structured itinerary response before returning it.
-- Links that open external pages are best tested in the system browser rather than the VS Code integrated browser.
-
-## Future improvements
-
-- Advanced itinerary sharing and collaboration
-- More polished trip recommendations and filtering
-- Better AI model tuning and richer place metadata
-- Payment and booking flows for packages and experiences
+## Notes & Design Choices
+- **Theme / UI library**: No separate `styles.css` attachment was present in the repository. The app preserves its existing cohesive single-theme design system in [frontend/src/index.css](frontend/src/index.css) (deep teal `#1b6d82` + warm amber `#df5213`) with responsive layouts, keyboard focus rings, skip-to-content navigation, and ARIA roles/labels (WCAG 2.1 AA friendly).
+- **Date validation**: Trip start dates cannot be before today (enforced on both client and server for itineraries, travel groups, and bookings).
+- **External keys**: Replace the `RAZORPAY_*` values in `backend/.env` to enable live Razorpay payment checkout.
+- **Role checks**: `adminMiddleware` queries the live `User` document on every protected admin request so role changes take effect immediately.

@@ -1,3 +1,4 @@
+import { validationResult } from 'express-validator';
 import Booking from '../models/Booking.js';
 import Payment from '../models/Payment.js';
 import Package from '../models/Package.js';
@@ -19,6 +20,11 @@ const daysFromNow = (date) =>
 
 // ── POST /api/bookings ─────────────────────────────────────────────────────
 export const createBooking = async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(422).json({ message: 'Validation failed', errors: errors.array() });
+  }
+
   const {
     packageId,
     itineraryId,
@@ -27,6 +33,19 @@ export const createBooking = async (req, res) => {
     travelEndDate,
     numTravelers = 1,
   } = req.body;
+
+  if (travelStartDate) {
+    const start = new Date(travelStartDate);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    start.setHours(0, 0, 0, 0);
+    if (start < today) {
+      return res.status(422).json({ message: 'Trip start date cannot be before today.' });
+    }
+    if (travelEndDate && new Date(travelEndDate) < new Date(travelStartDate)) {
+      return res.status(422).json({ message: 'Trip end date cannot be before the start date.' });
+    }
+  }
 
   if (!packageId && !itineraryId) {
     return res.status(400).json({ message: 'Either packageId or itineraryId is required.' });
@@ -205,7 +224,7 @@ export const cancelBooking = async (req, res) => {
     return res.status(400).json({ message: `Booking is already ${booking.status}.` });
 
   // Cancellation policy.
-  const days = daysFromNow(booking.travelStartDate);
+  const days = booking.travelStartDate ? daysFromNow(booking.travelStartDate) : 7;
   let refundPct = 0;
   if (days >= 7) refundPct = 100;
   else if (days >= 3) refundPct = 50;
@@ -256,6 +275,7 @@ export const cancelBooking = async (req, res) => {
 export const getMyBookings = async (req, res) => {
   const bookings = await Booking.find({ userId: req.user.sub })
     .populate('packageId', 'title price durationDays images')
+    .populate('itineraryId', 'title')
     .populate('destinationId', 'name country images')
     .populate('paymentId', 'status providerOrderId providerPaymentId amount')
     .sort({ createdAt: -1 });
@@ -266,6 +286,7 @@ export const getMyBookings = async (req, res) => {
 export const getBookingById = async (req, res) => {
   const booking = await Booking.findById(req.params.id)
     .populate('packageId', 'title price durationDays images inclusions')
+    .populate('itineraryId', 'title')
     .populate('destinationId', 'name country images')
     .populate('paymentId', 'status providerOrderId providerPaymentId amount refundAmount');
 

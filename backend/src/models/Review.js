@@ -13,6 +13,8 @@ const reviewSchema = new Schema(
     targetId: { type: Schema.Types.ObjectId, required: true },
     rating: { type: Number, min: 1, max: 5, required: true },
     text: { type: String },
+    location: { type: String },
+    activity: { type: String },
     images: [{ type: String }],
     helpfulVotes: { type: Number, default: 0 },
     // Tracks which users have already voted so duplicates are blocked.

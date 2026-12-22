@@ -2,6 +2,7 @@ import { validationResult } from 'express-validator';
 import mongoose from 'mongoose';
 import Itinerary from '../models/Itinerary.js';
 import Favorite from '../models/Favorite.js';
+import User from '../models/User.js';
 
 const sendValidation = (res, errors) =>
   res.status(422).json({ message: 'Validation failed', errors: errors.array() });
@@ -12,20 +13,56 @@ const isOwner = (itinerary, userId) => {
   return id?.toString() === userId?.toString();
 };
 
+const isAdminUser = async (userId) => {
+  if (!userId) return false;
+  const u = await User.findById(userId).select('role');
+  return u?.role === 'admin';
+};
+
+const isBeforeToday = (dateStr) => {
+  if (!dateStr) return false;
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return false;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  d.setHours(0, 0, 0, 0);
+  return d < today;
+};
+
 // ── POST /api/itineraries ──────────────────────────────────────────────────
 export const createItinerary = async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return sendValidation(res, errors);
 
-  const { title, destinationId, days, isPublic } = req.body;
+  const { title, image, destinationId, startDate, endDate, preferences, days, isPublic } = req.body;
+  if (isBeforeToday(startDate)) {
+    return res.status(422).json({ message: 'Trip start date cannot be before today.' });
+  }
+  if (startDate && endDate && new Date(endDate) < new Date(startDate)) {
+    return res.status(422).json({ message: 'Trip end date cannot be before the start date.' });
+  }
+
   const itinerary = await Itinerary.create({
     ownerId: req.user.sub,
     title,
+    image: image || '',
     destinationId: destinationId || null,
+    startDate: startDate || undefined,
+    endDate: endDate || undefined,
+    preferences: Array.isArray(preferences) ? preferences : [],
     days: days || [],
     isPublic: isPublic ?? false,
   });
   return res.status(201).json({ data: itinerary });
+};
+
+// ── GET /api/itineraries/all (Admin only) ──────────────────────────────────
+export const getAllItineraries = async (_req, res) => {
+  const itineraries = await Itinerary.find({})
+    .populate('ownerId', 'name email avatarUrl')
+    .populate('destinationId', 'name country images')
+    .sort({ updatedAt: -1 });
+  return res.status(200).json({ data: itineraries });
 };
 
 // ── GET /api/itineraries/:id ───────────────────────────────────────────────
@@ -60,7 +97,7 @@ export const getPublicItinerariesByDestination = async (req, res) => {
 
   const [data, total] = await Promise.all([
     Itinerary.find({ destinationId, isPublic: true })
-      .select('title ownerId favoritesCount isTemplate clonedFrom createdAt')
+      .select('title image ownerId favoritesCount isTemplate clonedFrom createdAt')
       .populate('ownerId', 'name avatarUrl')
       .sort({ favoritesCount: -1, createdAt: -1 })
       .skip((page - 1) * limit)
@@ -81,11 +118,26 @@ export const updateItinerary = async (req, res) => {
 
   const itinerary = await Itinerary.findById(req.params.id);
   if (!itinerary) return res.status(404).json({ message: 'Itinerary not found.' });
-  if (!isOwner(itinerary, req.user.sub))
-    return res.status(403).json({ message: 'Not authorized to edit this itinerary.' });
+  const admin = await isAdminUser(req.user.sub);
+  if (!isOwner(itinerary, req.user.sub) && !admin)
+    return res.status(403).json({ message: 'Permission denied' });
 
-  const { title, days, isPublic } = req.body;
+  const { title, image, destinationId, startDate, endDate, preferences, days, isPublic } = req.body;
+  if (startDate !== undefined && isBeforeToday(startDate)) {
+    return res.status(422).json({ message: 'Trip start date cannot be before today.' });
+  }
+  const effectiveStart = startDate !== undefined ? startDate : itinerary.startDate;
+  const effectiveEnd = endDate !== undefined ? endDate : itinerary.endDate;
+  if (effectiveStart && effectiveEnd && new Date(effectiveEnd) < new Date(effectiveStart)) {
+    return res.status(422).json({ message: 'Trip end date cannot be before the start date.' });
+  }
+
   if (title !== undefined) itinerary.title = title;
+  if (image !== undefined) itinerary.image = image;
+  if (destinationId !== undefined) itinerary.destinationId = destinationId || null;
+  if (startDate !== undefined) itinerary.startDate = startDate || undefined;
+  if (endDate !== undefined) itinerary.endDate = endDate || undefined;
+  if (preferences !== undefined) itinerary.preferences = Array.isArray(preferences) ? preferences : [];
   if (days !== undefined) itinerary.days = days;
   if (isPublic !== undefined) itinerary.isPublic = isPublic;
 
@@ -97,8 +149,9 @@ export const updateItinerary = async (req, res) => {
 export const deleteItinerary = async (req, res) => {
   const itinerary = await Itinerary.findById(req.params.id);
   if (!itinerary) return res.status(404).json({ message: 'Itinerary not found.' });
-  if (!isOwner(itinerary, req.user.sub))
-    return res.status(403).json({ message: 'Not authorized to delete this itinerary.' });
+  const admin = await isAdminUser(req.user.sub);
+  if (!isOwner(itinerary, req.user.sub) && !admin)
+    return res.status(403).json({ message: 'Permission denied' });
 
   await itinerary.deleteOne();
   return res.status(200).json({ message: 'Itinerary deleted.' });
@@ -118,6 +171,7 @@ export const cloneItinerary = async (req, res) => {
     ownerId: req.user.sub,
     destinationId: original.destinationId,
     title: `Copy of ${original.title}`,
+    image: original.image || '',
     isPublic: false,
     isTemplate: false,
     clonedFrom: original._id,
@@ -185,10 +239,10 @@ export const getMyFavorites = async (req, res) => {
   const favorites = await Favorite.find({ userId: req.user.sub })
     .populate({
       path: 'itineraryId',
-      select: 'title isPublic isTemplate favoritesCount ownerId destinationId createdAt',
+      select: 'title image isPublic isTemplate favoritesCount ownerId destinationId createdAt',
       populate: [
         { path: 'ownerId', select: 'name avatarUrl' },
-        { path: 'destinationId', select: 'name country' },
+        { path: 'destinationId', select: 'name country images' },
       ],
     })
     .sort({ createdAt: -1 });

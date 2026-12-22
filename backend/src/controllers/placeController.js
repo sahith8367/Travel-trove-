@@ -13,8 +13,8 @@ export const getPlacesByDestination = async (req, res) => {
   const filter = { destinationId };
 
   if (type) {
-    if (!['hotel', 'restaurant'].includes(type)) {
-      return res.status(400).json({ message: 'type must be "hotel" or "restaurant".' });
+    if (!['hotel', 'restaurant', 'activity'].includes(type)) {
+      return res.status(400).json({ message: 'type must be "hotel", "restaurant", or "activity".' });
     }
     filter.type = type;
   }

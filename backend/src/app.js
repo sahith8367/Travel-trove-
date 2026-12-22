@@ -13,11 +13,11 @@ import errorHandler from './middleware/errorHandler.js';
 
 const app = express();
 
-// Global rate limiter: 100 req / 15 min / IP.
-// Applied before all routes. AI routes have an additional stricter per-user limiter.
+// Global rate limiter: 1000 req / 15 min / IP in dev (200 in production).
+// Applied before all routes.
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: config.env === 'production' ? 200 : 1000,
   standardHeaders: true,
   legacyHeaders: false,
   message: { message: 'Too many requests, please try again later.' },
@@ -37,7 +37,6 @@ app.use(express.urlencoded({ extended: true }));
 
 // Global rate limiter: 100 req / 15 min / IP.
 // Sits after the webhook mount so Razorpay callbacks are not subject to it.
-// AI routes have an additional stricter per-user limiter on top of this.
 app.use(globalLimiter);
 
 if (config.env !== 'test') {

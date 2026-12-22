@@ -6,7 +6,8 @@ const placeSchema = new Schema(
   {
     destinationId: { type: Schema.Types.ObjectId, ref: 'Destination', required: true },
     name: { type: String, required: true },
-    type: { type: String, enum: ['hotel', 'restaurant'] },
+    type: { type: String, enum: ['hotel', 'restaurant', 'activity'] },
+    description: { type: String },
     priceRange: { type: String },
     rating: { type: Number },
     location: {

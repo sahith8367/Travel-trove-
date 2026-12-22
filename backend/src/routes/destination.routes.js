@@ -3,11 +3,14 @@ import { body } from 'express-validator';
 import {
   getDestinations,
   getDestinationById,
+  getMyFavoriteGuides,
+  toggleFavoriteGuide,
   createDestination,
   updateDestination,
   deleteDestination,
 } from '../controllers/destinationController.js';
 import authMiddleware from '../middleware/authMiddleware.js';
+import adminMiddleware from '../middleware/adminMiddleware.js';
 
 const router = Router();
 
@@ -28,6 +31,10 @@ const destRules = [
   body('tags').optional().isArray().withMessage('tags must be an array.'),
   body('bestSeasons').optional().isArray().withMessage('bestSeasons must be an array.'),
   body('images').optional().isArray().withMessage('images must be an array.'),
+  body('attractions').optional().isArray().withMessage('attractions must be an array.'),
+  body('activities').optional().isArray().withMessage('activities must be an array.'),
+  body('history').optional().isString(),
+  body('culture').optional().isString(),
 ];
 
 const updateRules = destRules.map((rule) =>
@@ -38,9 +45,11 @@ const updateRules = destRules.map((rule) =>
 );
 
 router.get('/', getDestinations);
+router.get('/favorites', authMiddleware, getMyFavoriteGuides);
 router.get('/:id', getDestinationById);
-router.post('/', authMiddleware, destRules, createDestination);
-router.put('/:id', authMiddleware, updateRules, updateDestination);
-router.delete('/:id', authMiddleware, deleteDestination);
+router.post('/:id/favorite', authMiddleware, toggleFavoriteGuide);
+router.post('/', authMiddleware, adminMiddleware, destRules, createDestination);
+router.put('/:id', authMiddleware, adminMiddleware, updateRules, updateDestination);
+router.delete('/:id', authMiddleware, adminMiddleware, deleteDestination);
 
 export default router;

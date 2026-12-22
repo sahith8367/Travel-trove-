@@ -32,12 +32,50 @@ const requireSocialOptIn = async (userId, res) => {
   return true;
 };
 
+const isBeforeToday = (dateStr) => {
+  if (!dateStr) return false;
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return false;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  d.setHours(0, 0, 0, 0);
+  return d < today;
+};
+
+// ── GET /api/chatrooms/public ──────────────────────────────────────────────
+export const getPublicRooms = async (req, res) => {
+  const { destinationId } = req.query;
+  const filter = { isPrivate: { $ne: true } };
+  if (destinationId) filter.destinationId = destinationId;
+
+  const rooms = await ChatRoom.find(filter)
+    .populate('members', 'name avatarUrl socialOptIn')
+    .populate('destinationId', 'name country images')
+    .populate('packageId', 'title')
+    .sort({ createdAt: -1 })
+    .limit(50);
+
+  const data = rooms.map((room) => {
+    const obj = room.toObject();
+    const { visible, hiddenCount, total } = sanitizeMembers(room.members);
+    return {
+      ...obj,
+      members: visible,
+      hiddenMembersCount: hiddenCount,
+      totalMemberCount: total,
+      isMember: req.user?.sub ? room.members.some((m) => m._id.toString() === req.user.sub) : false,
+    };
+  });
+
+  return res.status(200).json({ data });
+};
+
 // ── GET /api/chatrooms/suggested ──────────────────────────────────────────
 export const getSuggestedRooms = async (req, res) => {
   const { destinationId, startDate, endDate } = req.query;
   if (!destinationId) return res.status(400).json({ message: 'destinationId is required.' });
 
-  const filter = { destinationId };
+  const filter = { destinationId, isPrivate: { $ne: true } };
 
   // Overlap condition: room starts before query end AND room ends after query start.
   if (startDate && endDate) {
@@ -69,15 +107,25 @@ export const getSuggestedRooms = async (req, res) => {
 export const createRoom = async (req, res) => {
   if (!(await requireSocialOptIn(req.user.sub, res))) return;
 
-  const { destinationId, packageId, name, dateRangeStart, dateRangeEnd } = req.body;
+  const { destinationId, packageId, name, description, isPrivate, dateRangeStart, dateRangeEnd } = req.body;
   if (!destinationId) return res.status(400).json({ message: 'destinationId is required.' });
   if (!name?.trim()) return res.status(400).json({ message: 'Room name is required.' });
+  if (isBeforeToday(dateRangeStart)) {
+    return res.status(422).json({ message: 'Trip start date cannot be before today.' });
+  }
+  if (dateRangeStart && dateRangeEnd && new Date(dateRangeEnd) < new Date(dateRangeStart)) {
+    return res.status(422).json({ message: 'Trip end date cannot be before the start date.' });
+  }
 
   const room = await ChatRoom.create({
     destinationId,
     packageId: packageId || null,
     name: name.trim(),
+    description: description?.trim() || '',
+    isPrivate: Boolean(isPrivate),
+    createdBy: req.user.sub,
     members: [req.user.sub],
+    invitedUsers: [req.user.sub],
     dateRangeStart: dateRangeStart ? new Date(dateRangeStart) : undefined,
     dateRangeEnd: dateRangeEnd ? new Date(dateRangeEnd) : undefined,
   });
@@ -94,6 +142,15 @@ export const joinRoom = async (req, res) => {
 
   const alreadyMember = room.members.some((m) => m.toString() === req.user.sub);
   if (alreadyMember) return res.status(200).json({ message: 'Already a member.', data: room });
+
+  if (room.isPrivate) {
+    const isInvited = (room.invitedUsers || []).some((u) => u.toString() === req.user.sub);
+    if (!isInvited) {
+      return res.status(403).json({
+        message: 'Permission denied. This is a private group and requires an invitation.',
+      });
+    }
+  }
 
   room.members.push(req.user.sub);
   await room.save();
@@ -146,6 +203,9 @@ export const inviteToRoom = async (req, res) => {
     return res.status(403).json({ message: 'This user has chat disabled.' });
   }
 
+  if (!room.invitedUsers.some((u) => u.toString() === userId)) {
+    room.invitedUsers.push(userId);
+  }
   room.members.push(userId);
   await room.save();
 

@@ -8,6 +8,7 @@ const userSchema = new Schema(
     email: { type: String, unique: true, sparse: true },
     phone: { type: String, unique: true, sparse: true },
     passwordHash: { type: String },
+    role: { type: String, enum: ['user', 'admin'], default: 'user' },
     avatarUrl: { type: String },
     preferences: {
       budget: { type: String },

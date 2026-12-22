@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { body } from 'express-validator';
 import {
   createItinerary,
+  getAllItineraries,
   getItineraryById,
   getMyItineraries,
   getPublicItinerariesByDestination,
@@ -12,6 +13,7 @@ import {
   getMyFavorites,
 } from '../controllers/itineraryController.js';
 import authMiddleware from '../middleware/authMiddleware.js';
+import adminMiddleware from '../middleware/adminMiddleware.js';
 import optionalAuth from '../middleware/optionalAuth.js';
 
 const router = Router();
@@ -20,6 +22,7 @@ const router = Router();
 
 const createRules = [
   body('title').trim().notEmpty().withMessage('Title is required.'),
+  body('image').optional({ values: 'falsy' }).isURL({ protocols: ['http', 'https'], require_protocol: true }).withMessage('image must be a valid URL.'),
   body('destinationId').optional({ nullable: true }).isMongoId().withMessage('Invalid destinationId.'),
   body('isPublic').optional().isBoolean().withMessage('isPublic must be a boolean.'),
   body('days').optional().isArray().withMessage('days must be an array.'),
@@ -29,6 +32,7 @@ const createRules = [
 
 const updateRules = [
   body('title').optional().trim().notEmpty().withMessage('Title cannot be empty.'),
+  body('image').optional({ values: 'falsy' }).isURL({ protocols: ['http', 'https'], require_protocol: true }).withMessage('image must be a valid URL.'),
   body('isPublic').optional().isBoolean().withMessage('isPublic must be a boolean.'),
   body('days').optional().isArray().withMessage('days must be an array.'),
   body('days.*.dayNumber').optional().isInt({ min: 1 }).withMessage('dayNumber must be a positive integer.'),
@@ -40,6 +44,7 @@ const updateRules = [
 // registered BEFORE the wildcard (/:id) so Express resolves them first.
 
 router.post('/', authMiddleware, createRules, createItinerary);
+router.get('/all', authMiddleware, adminMiddleware, getAllItineraries);
 router.get('/mine', authMiddleware, getMyItineraries);
 router.get('/favorites', authMiddleware, getMyFavorites);
 router.get('/destination/:destinationId', getPublicItinerariesByDestination);

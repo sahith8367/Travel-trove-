@@ -7,6 +7,10 @@ const destinationSchema = new Schema(
     name: { type: String, required: true },
     country: { type: String },
     description: { type: String },
+    history: { type: String },
+    culture: { type: String },
+    attractions: [{ type: String }],
+    activities: [{ type: String }],
     images: [{ type: String }],
     tags: [{ type: String }],
     bestSeasons: [{ type: String }],
@@ -19,7 +23,7 @@ const destinationSchema = new Schema(
   { timestamps: true }
 );
 
-// Full-text search on name and tags.
-destinationSchema.index({ name: 'text', tags: 'text' });
+// Full-text search on name, country, description, and tags.
+destinationSchema.index({ name: 'text', country: 'text', description: 'text', tags: 'text' });
 
 export default model('Destination', destinationSchema);

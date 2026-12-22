@@ -5,6 +5,9 @@ import Destination from '../models/Destination.js';
 import Package from '../models/Package.js';
 import Itinerary from '../models/Itinerary.js';
 import Place from '../models/Place.js';
+import User from '../models/User.js';
+
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // ── Target existence validators ────────────────────────────────────────────
 // Returns true if the target exists and matches the expected type.
@@ -25,7 +28,7 @@ export const createReview = async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(422).json({ message: 'Validation failed', errors: errors.array() });
 
-  const { targetType, targetId, rating, text, images } = req.body;
+  const { targetType, targetId, rating, text, location, activity, images } = req.body;
 
   const targetExists = await verifyTarget(targetType, targetId);
   if (!targetExists) {
@@ -38,6 +41,8 @@ export const createReview = async (req, res) => {
     // Update — preserve helpfulVotes/helpfulVoters, only change review content.
     existing.rating = rating;
     if (text !== undefined) existing.text = text;
+    if (location !== undefined) existing.location = location;
+    if (activity !== undefined) existing.activity = activity;
     if (images !== undefined) existing.images = images;
     await existing.save();
     return res.status(200).json({ data: existing, updated: true });
@@ -49,14 +54,33 @@ export const createReview = async (req, res) => {
     targetId,
     rating,
     text,
+    location: location || '',
+    activity: activity || '',
     images: images || [],
   });
   return res.status(201).json({ data: review, updated: false });
 };
 
+// ── GET /api/reviews/all (Admin only) ──────────────────────────────────────
+export const getAllReviews = async (req, res) => {
+  const { targetType, location, activity } = req.query;
+  const filter = {};
+  if (targetType) filter.targetType = targetType;
+  if (location) filter.location = new RegExp(escapeRegex(location.trim()), 'i');
+  if (activity) filter.activity = new RegExp(escapeRegex(activity.trim()), 'i');
+
+  const reviews = await Review.find(filter)
+    .populate('userId', 'name email avatarUrl')
+    .select('-helpfulVoters')
+    .sort({ createdAt: -1 })
+    .limit(200);
+
+  return res.status(200).json({ data: reviews, totalReviews: reviews.length });
+};
+
 // ── GET /api/reviews ───────────────────────────────────────────────────────
 export const getReviewsByTarget = async (req, res) => {
-  const { targetType, targetId, page = '1', limit = '20' } = req.query;
+  const { targetType, targetId, location, activity, page = '1', limit = '20' } = req.query;
   if (!targetType || !targetId) {
     return res.status(400).json({ message: 'targetType and targetId are required.' });
   }
@@ -64,6 +88,10 @@ export const getReviewsByTarget = async (req, res) => {
   const pageNum = Math.max(1, parseInt(page, 10) || 1);
   const limitNum = Math.min(50, parseInt(limit, 10) || 20);
   const filter = { targetType, targetId };
+  if (location?.trim()) filter.location = new RegExp(escapeRegex(location.trim()), 'i');
+  if (activity?.trim()) filter.activity = new RegExp(escapeRegex(activity.trim()), 'i');
+
+  const aggMatch = { ...filter, targetId: new mongoose.Types.ObjectId(targetId) };
 
   const [reviews, total, aggResult] = await Promise.all([
     Review.find(filter)
@@ -74,7 +102,7 @@ export const getReviewsByTarget = async (req, res) => {
       .limit(limitNum),
     Review.countDocuments(filter),
     Review.aggregate([
-      { $match: { targetType, targetId: new mongoose.Types.ObjectId(targetId) } },
+      { $match: aggMatch },
       { $group: { _id: null, avg: { $avg: '$rating' }, count: { $sum: 1 } } },
     ]),
   ]);
@@ -113,8 +141,9 @@ export const deleteReview = async (req, res) => {
   const review = await Review.findById(req.params.id);
   if (!review) return res.status(404).json({ message: 'Review not found.' });
 
-  if (review.userId.toString() !== req.user.sub) {
-    return res.status(403).json({ message: 'Not authorized to delete this review.' });
+  const user = await User.findById(req.user.sub).select('role');
+  if (review.userId.toString() !== req.user.sub && user?.role !== 'admin') {
+    return res.status(403).json({ message: 'Permission denied' });
   }
 
   await review.deleteOne();
