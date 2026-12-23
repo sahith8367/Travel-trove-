@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { X, Loader2 } from 'lucide-react';
 import { api } from '../../api/axiosInstance.js';
 
-export default function InvitePanel({ roomId, isGroupAdmin, onClose }) {
+export default function InvitePanel({ roomId, onClose }) {
   const qc = useQueryClient();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
@@ -50,23 +50,10 @@ export default function InvitePanel({ roomId, isGroupAdmin, onClose }) {
     }
   };
 
-  const addDirectly = async (userId) => {
-    try {
-      const { data } = await api.post(`/chatrooms/${roomId}/members`, { userId });
-      showToast(true, data.message);
-      setResults((prev) => prev.filter((u) => u._id !== userId));
-      qc.invalidateQueries({ queryKey: ['chatroom', roomId] });
-    } catch (e) {
-      showToast(false, e.response?.data?.message || 'Could not add member.');
-    }
-  };
-
   return (
     <div className="mb-3 card p-4">
       <div className="mb-3 flex items-center justify-between">
-        <span className="text-sm font-semibold text-slate-700">
-          {isGroupAdmin ? 'Invite or Add Members' : 'Invite to Group'}
-        </span>
+        <span className="text-sm font-semibold text-slate-700">Invite to Group</span>
         <button
           onClick={onClose}
           aria-label="Close invite panel"
@@ -111,16 +98,9 @@ export default function InvitePanel({ roomId, isGroupAdmin, onClose }) {
                 <p className="text-sm font-medium text-slate-800 truncate">{u.name}</p>
                 <p className="text-xs text-slate-400 truncate">{u.email}</p>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button onClick={() => sendInvite(u._id)} className="btn-secondary btn-sm">
-                  Send Invite
-                </button>
-                {isGroupAdmin && (
-                  <button onClick={() => addDirectly(u._id)} className="btn-primary btn-sm">
-                    Add Now
-                  </button>
-                )}
-              </div>
+              <button onClick={() => sendInvite(u._id)} className="btn-primary btn-sm shrink-0">
+                Send Invite
+              </button>
             </li>
           ))}
         </ul>

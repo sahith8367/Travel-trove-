@@ -329,7 +329,7 @@ export const removeMember = async (req, res) => {
     return res.status(403).json({ message: 'Permission denied. Only the group admin can remove members.' });
   }
   if (userId === req.user.sub) {
-    return res.status(400).json({ message: 'Use Leave Group to remove yourself.' });
+    return res.status(400).json({ message: 'Group admin cannot remove themselves. Delete the group instead.' });
   }
   if (!room.members.some((m) => m.toString() === userId)) {
     return res.status(404).json({ message: 'User is not a member of this group.' });
@@ -344,7 +344,7 @@ export const removeMember = async (req, res) => {
 };
 
 // ── POST /api/chatrooms/:id/leave ──────────────────────────────────────────
-// Any member can leave. If the group admin leaves, admin passes to the next member.
+// Non-admin members can leave. Group admins cannot leave; they can delete the group.
 export const leaveRoom = async (req, res) => {
   if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Room not found.' });
   const room = await ChatRoom.findById(req.params.id);
@@ -355,17 +355,49 @@ export const leaveRoom = async (req, res) => {
     return res.status(400).json({ message: 'You are not a member of this group.' });
   }
 
+  if (isGroupAdmin(room, req.user.sub)) {
+    return res.status(403).json({
+      message: 'Group admin cannot leave the group. You can delete the group instead.',
+    });
+  }
+
   room.members = room.members.filter((m) => m.toString() !== req.user.sub);
   room.pendingInvites = (room.pendingInvites || []).filter((u) => u.toString() !== req.user.sub);
   if (room.isPrivate) {
     room.invitedUsers = (room.invitedUsers || []).filter((u) => u.toString() !== req.user.sub);
   }
-  if (isGroupAdmin(room, req.user.sub)) {
-    room.createdBy = room.members[0] || null;
-  }
   await room.save();
 
   return res.status(200).json({ message: `You left ${room.name}.` });
+};
+
+// ── DELETE /api/chatrooms/:id (Group admin only: delete group & messages) ──
+export const deleteRoom = async (req, res) => {
+  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Room not found.' });
+  const room = await ChatRoom.findById(req.params.id);
+  if (!room) return res.status(404).json({ message: 'Room not found.' });
+
+  if (!isGroupAdmin(room, req.user.sub)) {
+    return res.status(403).json({
+      message: 'Permission denied. Only the group admin can delete this group.',
+    });
+  }
+
+  const roomName = room.name;
+  const roomIdStr = room._id.toString();
+
+  await Promise.all([
+    Message.deleteMany({ roomId: room._id }),
+    room.deleteOne(),
+  ]);
+
+  try {
+    getIO().to(roomIdStr).emit('room_deleted', { roomId: roomIdStr, roomName });
+  } catch {
+    // Socket may not be initialized in standalone script contexts.
+  }
+
+  return res.status(200).json({ message: `Deleted group "${roomName}".` });
 };
 
 // ── GET /api/chatrooms/:id/messages ───────────────────────────────────────

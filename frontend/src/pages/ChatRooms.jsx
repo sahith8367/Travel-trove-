@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
-  MessageSquare, Plus, Users, Calendar, Loader2, Lock, Globe, Mail, LogOut, Check,
+  MessageSquare, Plus, Users, Calendar, Loader2, Lock, Globe, Mail, LogOut, Check, Trash2,
 } from 'lucide-react';
 import { api } from '../api/axiosInstance.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -94,6 +94,15 @@ export default function ChatRooms() {
       refreshRooms();
     },
     onError: (e) => setJoinErr(e.response?.data?.message || 'Could not leave group.'),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (roomId) => api.delete(`/chatrooms/${roomId}`).then((r) => r.data),
+    onSuccess: (d) => {
+      flashNotice(d?.message || 'Group deleted.');
+      refreshRooms();
+    },
+    onError: (e) => setJoinErr(e.response?.data?.message || 'Could not delete group.'),
   });
 
   const handleJoinClick = (room) => {
@@ -281,13 +290,23 @@ export default function ChatRooms() {
                 </Link>
                 <div className="flex items-center gap-2 shrink-0">
                   <Link to={`/chat/${room._id}`} className="badge-brand px-3 py-1.5">Open →</Link>
-                  <button
-                    onClick={() => confirm(`Leave "${room.name}"?`) && leaveMutation.mutate(room._id)}
-                    disabled={leaveMutation.isPending}
-                    className="btn-secondary btn-sm border-rose-200 text-rose-600 hover:bg-rose-50 gap-1"
-                  >
-                    <LogOut className="h-3.5 w-3.5" aria-hidden="true" /> Leave
-                  </button>
+                  {room.isGroupAdmin ? (
+                    <button
+                      onClick={() => confirm(`Delete group "${room.name}" and all its messages? This cannot be undone.`) && deleteMutation.mutate(room._id)}
+                      disabled={deleteMutation.isPending && deleteMutation.variables === room._id}
+                      className="btn-secondary btn-sm border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 gap-1"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Delete Group
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => confirm(`Leave "${room.name}"?`) && leaveMutation.mutate(room._id)}
+                      disabled={leaveMutation.isPending}
+                      className="btn-secondary btn-sm border-rose-200 text-rose-600 hover:bg-rose-50 gap-1"
+                    >
+                      <LogOut className="h-3.5 w-3.5" aria-hidden="true" /> Leave
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

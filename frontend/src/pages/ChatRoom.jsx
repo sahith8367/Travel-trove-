@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Send, ChevronLeft, Loader2, Users, UserPlus, Lock, Globe, Share2, LogOut } from 'lucide-react';
+import { Send, ChevronLeft, Loader2, Users, UserPlus, Lock, Globe, Share2, LogOut, Trash2 } from 'lucide-react';
 import { api } from '../api/axiosInstance.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
@@ -54,9 +54,20 @@ export default function ChatRoom() {
     mutationFn: () => api.post(`/chatrooms/${roomId}/leave`).then((r) => r.data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['chatrooms'] });
+      qc.invalidateQueries({ queryKey: ['reviews', 'can-review'] });
       navigate('/chat');
     },
     onError: (e) => setSocketErr(e.response?.data?.message || 'Could not leave group.'),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: () => api.delete(`/chatrooms/${roomId}`).then((r) => r.data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['chatrooms'] });
+      qc.invalidateQueries({ queryKey: ['reviews', 'can-review'] });
+      navigate('/chat');
+    },
+    onError: (e) => setSocketErr(e.response?.data?.message || 'Could not delete group.'),
   });
 
   const removeMemberMutation = useMutation({
@@ -98,13 +109,21 @@ export default function ChatRoom() {
       );
     };
 
+    const onRoomDeleted = () => {
+      qc.invalidateQueries({ queryKey: ['chatrooms'] });
+      qc.invalidateQueries({ queryKey: ['reviews', 'can-review'] });
+      navigate('/chat');
+    };
+
     socket.on('new_message', onNewMessage);
     socket.on('typing', onTyping);
+    socket.on('room_deleted', onRoomDeleted);
     return () => {
       socket.off('new_message', onNewMessage);
       socket.off('typing', onTyping);
+      socket.off('room_deleted', onRoomDeleted);
     };
-  }, [socket, roomId, roomData, user?._id]);
+  }, [socket, roomId, roomData, user?._id, qc, navigate]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -236,13 +255,26 @@ export default function ChatRoom() {
           </button>
         )}
 
-        <button
-          onClick={() => confirm(`Leave "${roomData.name}"?`) && leaveMutation.mutate()}
-          disabled={leaveMutation.isPending}
-          className="flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-all"
-        >
-          <LogOut className="h-3.5 w-3.5" aria-hidden="true" /> Leave
-        </button>
+        {isGroupAdmin ? (
+          <button
+            onClick={() => confirm(`Delete group "${roomData.name}" and all its messages? This cannot be undone.`) && deleteMutation.mutate()}
+            disabled={deleteMutation.isPending}
+            className="flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50 transition-all"
+          >
+            {deleteMutation.isPending
+              ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              : <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
+            Delete Group
+          </button>
+        ) : (
+          <button
+            onClick={() => confirm(`Leave "${roomData.name}"?`) && leaveMutation.mutate()}
+            disabled={leaveMutation.isPending}
+            className="flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50 transition-all"
+          >
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" /> Leave
+          </button>
+        )}
       </div>
 
       {socketErr && (
@@ -252,7 +284,7 @@ export default function ChatRoom() {
       )}
 
       {panel === 'invite' && canInvite && (
-        <InvitePanel roomId={roomId} isGroupAdmin={isGroupAdmin} onClose={() => setPanel('')} />
+        <InvitePanel roomId={roomId} onClose={() => setPanel('')} />
       )}
 
       {panel === 'members' && (

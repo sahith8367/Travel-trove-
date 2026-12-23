@@ -11,6 +11,7 @@ import {
   addMember,
   removeMember,
   leaveRoom,
+  deleteRoom,
   getMyRooms,
   getRoomById,
   getRoomMessages,
@@ -36,6 +37,7 @@ router.delete('/:id/members/:userId', authMiddleware, removeMember);
 router.post('/:id/leave', authMiddleware, leaveRoom);
 router.get('/:id/messages', authMiddleware, getRoomMessages);
 router.post('/:id/share-itinerary', authMiddleware, shareItineraryInRoom);
+router.delete('/:id', authMiddleware, deleteRoom);
 router.get('/:id', authMiddleware, getRoomById);
 
 export default router;
