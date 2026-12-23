@@ -6,19 +6,35 @@ import Package from '../models/Package.js';
 import Itinerary from '../models/Itinerary.js';
 import Place from '../models/Place.js';
 import User from '../models/User.js';
-
-const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+import {
+  escapeRegex,
+  isValidId,
+  parsePagination,
+  sendValidationError,
+} from '../utils/helpers.js';
 
 // ── Target existence validators ────────────────────────────────────────────
-// Returns true if the target exists and matches the expected type.
-const verifyTarget = async (targetType, targetId) => {
+// Returns { exists, forbidden } so callers can't review someone else's private itinerary.
+const verifyTarget = async (targetType, targetId, userId) => {
   switch (targetType) {
-    case 'destination': return Destination.exists({ _id: targetId });
-    case 'package':     return Package.exists({ _id: targetId });
-    case 'itinerary':   return Itinerary.exists({ _id: targetId });
-    case 'hotel':       return Place.exists({ _id: targetId, type: 'hotel' });
-    case 'restaurant':  return Place.exists({ _id: targetId, type: 'restaurant' });
-    default: return false;
+    case 'destination':
+      return { exists: Boolean(await Destination.exists({ _id: targetId })), forbidden: false };
+    case 'package':
+      return { exists: Boolean(await Package.exists({ _id: targetId })), forbidden: false };
+    case 'itinerary': {
+      const itin = await Itinerary.findById(targetId).select('isPublic ownerId');
+      if (!itin) return { exists: false, forbidden: false };
+      if (!itin.isPublic && itin.ownerId.toString() !== userId) {
+        return { exists: true, forbidden: true };
+      }
+      return { exists: true, forbidden: false };
+    }
+    case 'hotel':
+      return { exists: Boolean(await Place.exists({ _id: targetId, type: 'hotel' })), forbidden: false };
+    case 'restaurant':
+      return { exists: Boolean(await Place.exists({ _id: targetId, type: 'restaurant' })), forbidden: false };
+    default:
+      return { exists: false, forbidden: false };
   }
 };
 
@@ -26,13 +42,16 @@ const verifyTarget = async (targetType, targetId) => {
 // Upsert: if user has already reviewed this target, update it in place.
 export const createReview = async (req, res) => {
   const errors = validationResult(req);
-  if (!errors.isEmpty()) return res.status(422).json({ message: 'Validation failed', errors: errors.array() });
+  if (!errors.isEmpty()) return sendValidationError(res, errors);
 
   const { targetType, targetId, rating, text, location, activity, images } = req.body;
 
-  const targetExists = await verifyTarget(targetType, targetId);
-  if (!targetExists) {
+  const { exists, forbidden } = await verifyTarget(targetType, targetId, req.user.sub);
+  if (!exists) {
     return res.status(404).json({ message: `No ${targetType} found with that ID.` });
+  }
+  if (forbidden) {
+    return res.status(403).json({ message: 'Cannot review a private itinerary you do not own.' });
   }
 
   const existing = await Review.findOne({ userId: req.user.sub, targetType, targetId });
@@ -66,27 +85,38 @@ export const getAllReviews = async (req, res) => {
   const { targetType, location, activity } = req.query;
   const filter = {};
   if (targetType) filter.targetType = targetType;
-  if (location) filter.location = new RegExp(escapeRegex(location.trim()), 'i');
-  if (activity) filter.activity = new RegExp(escapeRegex(activity.trim()), 'i');
+  if (location?.trim()) filter.location = new RegExp(escapeRegex(location.trim()), 'i');
+  if (activity?.trim()) filter.activity = new RegExp(escapeRegex(activity.trim()), 'i');
 
-  const reviews = await Review.find(filter)
-    .populate('userId', 'name email avatarUrl')
-    .select('-helpfulVoters')
-    .sort({ createdAt: -1 })
-    .limit(200);
+  const [reviews, total, aggResult] = await Promise.all([
+    Review.find(filter)
+      .populate('userId', 'name email avatarUrl')
+      .select('-helpfulVoters')
+      .sort({ createdAt: -1 })
+      .limit(1000),
+    Review.countDocuments(filter),
+    Review.aggregate([
+      { $match: filter },
+      { $group: { _id: null, avg: { $avg: '$rating' } } },
+    ]),
+  ]);
 
-  return res.status(200).json({ data: reviews, totalReviews: reviews.length });
+  const avgRating = aggResult[0] ? Math.round(aggResult[0].avg * 10) / 10 : null;
+
+  return res.status(200).json({ data: reviews, totalReviews: total, avgRating });
 };
 
 // ── GET /api/reviews ───────────────────────────────────────────────────────
 export const getReviewsByTarget = async (req, res) => {
-  const { targetType, targetId, location, activity, page = '1', limit = '20' } = req.query;
+  const { targetType, targetId, location, activity } = req.query;
   if (!targetType || !targetId) {
     return res.status(400).json({ message: 'targetType and targetId are required.' });
   }
+  if (!isValidId(targetId)) {
+    return res.status(400).json({ message: 'Invalid targetId.' });
+  }
 
-  const pageNum = Math.max(1, parseInt(page, 10) || 1);
-  const limitNum = Math.min(50, parseInt(limit, 10) || 20);
+  const { page, limit, skip } = parsePagination(req.query, 20, 50);
   const filter = { targetType, targetId };
   if (location?.trim()) filter.location = new RegExp(escapeRegex(location.trim()), 'i');
   if (activity?.trim()) filter.activity = new RegExp(escapeRegex(activity.trim()), 'i');
@@ -97,9 +127,9 @@ export const getReviewsByTarget = async (req, res) => {
     Review.find(filter)
       .populate('userId', 'name avatarUrl')
       .select('-helpfulVoters')   // don't leak the voter list to clients
-      .sort({ helpfulVotes: -1, createdAt: -1 })
-      .skip((pageNum - 1) * limitNum)
-      .limit(limitNum),
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit),
     Review.countDocuments(filter),
     Review.aggregate([
       { $match: aggMatch },
@@ -113,31 +143,34 @@ export const getReviewsByTarget = async (req, res) => {
     data: reviews,
     avgRating,
     totalReviews: total,
-    pagination: { total, page: pageNum, limit: limitNum, totalPages: Math.ceil(total / limitNum) },
+    pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
 };
 
 // ── POST /api/reviews/:id/helpful ─────────────────────────────────────────
 export const markHelpful = async (req, res) => {
-  const review = await Review.findById(req.params.id);
-  if (!review) return res.status(404).json({ message: 'Review not found.' });
+  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Review not found.' });
 
   const userId = req.user.sub;
-  const alreadyVoted = review.helpfulVoters.some((v) => v.toString() === userId);
+  const updated = await Review.findOneAndUpdate(
+    { _id: req.params.id, helpfulVoters: { $ne: userId } },
+    { $addToSet: { helpfulVoters: userId }, $inc: { helpfulVotes: 1 } },
+    { new: true }
+  ).select('helpfulVotes');
 
-  if (alreadyVoted) {
+  if (!updated) {
+    const exists = await Review.exists({ _id: req.params.id });
+    if (!exists) return res.status(404).json({ message: 'Review not found.' });
     return res.status(409).json({ message: 'You have already marked this review as helpful.' });
   }
 
-  review.helpfulVoters.push(userId);
-  review.helpfulVotes = review.helpfulVoters.length;
-  await review.save();
-
-  return res.status(200).json({ helpfulVotes: review.helpfulVotes });
+  return res.status(200).json({ helpfulVotes: updated.helpfulVotes });
 };
 
 // ── DELETE /api/reviews/:id ────────────────────────────────────────────────
 export const deleteReview = async (req, res) => {
+  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Review not found.' });
+
   const review = await Review.findById(req.params.id);
   if (!review) return res.status(404).json({ message: 'Review not found.' });
 

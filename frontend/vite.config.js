@@ -6,11 +6,18 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
+    host: '0.0.0.0', // Bind to all network interfaces so Wi-Fi/LAN devices can connect
     port: 5173,
-    // Lets the app call `/api/...` in dev without CORS or hardcoded hosts.
+    allowedHosts: true,
+    // Proxy REST API and Socket.io so other devices only need port 5173.
     proxy: {
       '/api': {
         target: 'http://localhost:5000',
+        changeOrigin: true,
+      },
+      '/socket.io': {
+        target: 'http://localhost:5000',
+        ws: true,
         changeOrigin: true,
       },
     },

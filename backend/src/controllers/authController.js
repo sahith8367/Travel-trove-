@@ -3,10 +3,12 @@ import jwt from 'jsonwebtoken';
 import { validationResult } from 'express-validator';
 import User from '../models/User.js';
 import config from '../config/index.js';
+import { sendValidationError } from '../utils/helpers.js';
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
 const COOKIE_NAME = 'refreshToken';
+const DUMMY_HASH = bcrypt.hashSync('unused-dummy-password', 10);
 
 const cookieOpts = {
   httpOnly: true,
@@ -20,9 +22,6 @@ const signAccess = (userId, role = 'user') =>
 
 const signRefresh = (userId) =>
   jwt.sign({ sub: userId }, config.jwtRefreshSecret, { expiresIn: '7d' });
-
-const sendValidationError = (res, errors) =>
-  res.status(422).json({ message: 'Validation failed', errors: errors.array() });
 
 // ── controllers ────────────────────────────────────────────────────────────
 
@@ -61,13 +60,15 @@ export const login = async (req, res) => {
 
   const { emailOrPhone, password } = req.body;
 
+  const rawIdentifier = emailOrPhone.trim();
+  const normalizedEmail = rawIdentifier.toLowerCase();
+
   const user = await User.findOne({
-    $or: [{ email: emailOrPhone }, { phone: emailOrPhone }],
+    $or: [{ email: normalizedEmail }, { phone: rawIdentifier }],
   });
 
   // Constant-time comparison even when user not found (timing attack mitigation).
-  const dummyHash = '$2a$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ012345';
-  const passwordMatch = await bcrypt.compare(password, user?.passwordHash || dummyHash);
+  const passwordMatch = await bcrypt.compare(password, user?.passwordHash || DUMMY_HASH);
 
   if (!user || !passwordMatch) {
     return res.status(401).json({ message: 'Invalid credentials.' });
@@ -95,7 +96,8 @@ export const refreshToken = async (req, res) => {
   }
 
   const user = await User.findById(payload.sub).select('role');
-  const accessToken = signAccess(payload.sub, user?.role || 'user');
+  if (!user) return res.status(401).json({ message: 'Invalid or expired refresh token.' });
+  const accessToken = signAccess(payload.sub, user.role || 'user');
   return res.status(200).json({ accessToken });
 };
 

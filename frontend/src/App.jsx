@@ -1,5 +1,6 @@
 import { Routes, Route } from 'react-router-dom';
 import Navbar          from './components/Navbar.jsx';
+import Footer          from './components/Footer.jsx';
 import ProtectedRoute  from './components/ProtectedRoute.jsx';
 import ErrorBoundary   from './components/ErrorBoundary.jsx';
 
@@ -23,9 +24,9 @@ const Shell = ({ children }) => <div className="mx-auto max-w-6xl px-4 py-8">{ch
 export default function App() {
   return (
     <ErrorBoundary>
-      <div className="min-h-screen bg-sand-50 text-slate-900">
+      <div className="flex min-h-screen flex-col bg-sand-50 text-slate-900">
         <Navbar />
-        <main id="main-content" className="w-full">
+        <main id="main-content" className="w-full flex-1">
           <Routes>
             {/* Full-width Home */}
             <Route path="/" element={<Home />} />
@@ -51,6 +52,7 @@ export default function App() {
             <Route path="*" element={<Shell><NotFound /></Shell>} />
           </Routes>
         </main>
+        <Footer />
       </div>
     </ErrorBoundary>
   );

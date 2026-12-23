@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import config from './index.js';
 import ChatRoom from '../models/ChatRoom.js';
 import Message from '../models/Message.js';
+import { isValidId } from '../utils/helpers.js';
 
 let io;
 
@@ -34,6 +35,7 @@ const registerHandlers = (socket) => {
   // Verifies DB membership so a raw socket.join cannot bypass the guard.
   socket.on('join_room', async (roomId, callback) => {
     try {
+      if (!isValidId(roomId)) return callback?.({ error: 'Room not found.' });
       const room = await ChatRoom.findById(roomId);
       if (!room) return callback?.({ error: 'Room not found.' });
       if (!isMemberOf(room, userId)) return callback?.({ error: 'Not a member of this room.' });
@@ -50,6 +52,7 @@ const registerHandlers = (socket) => {
   // Re-checks DB membership on every send so revoking membership mid-session works.
   socket.on('send_message', async ({ roomId, text, imageUrl } = {}, callback) => {
     try {
+      if (!isValidId(roomId)) return callback?.({ error: 'Room not found.' });
       const room = await ChatRoom.findById(roomId);
       if (!room) return callback?.({ error: 'Room not found.' });
       if (!isMemberOf(room, userId)) return callback?.({ error: 'Not a member of this room.' });
@@ -67,8 +70,9 @@ const registerHandlers = (socket) => {
   });
 
   // typing ───────────────────────────────────────────────────────────────────
-  // Lightweight indicator — no DB write, broadcast to everyone except sender.
+  // Lightweight indicator — only broadcast if this socket already joined the room.
   socket.on('typing', ({ roomId, isTyping } = {}) => {
+    if (!roomId || !socket.rooms.has(roomId)) return;
     socket.to(roomId).emit('typing', { userId, isTyping });
   });
 
@@ -80,7 +84,7 @@ const registerHandlers = (socket) => {
 // ── Public API ─────────────────────────────────────────────────────────────
 export const initSocket = (httpServer) => {
   io = new Server(httpServer, {
-    cors: { origin: 'http://localhost:5173', credentials: true },
+    cors: { origin: config.frontendUrl || 'http://localhost:5173', credentials: true },
   });
 
   io.use(jwtMiddleware);

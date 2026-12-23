@@ -4,10 +4,39 @@ import Destination from '../models/Destination.js';
 import Package from '../models/Package.js';
 import Place from '../models/Place.js';
 
-// loremflickr.com searches Flickr Creative Commons photos by keyword.
-// Browsers follow the 302 redirect to the actual image automatically.
-const FLK = (...keywords) =>
-  `https://loremflickr.com/800/600/${keywords.join(',')}`;
+// Maps keywords to local downloaded assets stored in frontend/public/assets/images/.
+const LOCAL_MAP = {
+  bali: 'photo-1537996194471-e657df975ab4.jpg',
+  rajasthan: 'photo-1477587458883-47145ed94245.jpg',
+  jaipur: 'photo-1599661046289-e31897846e41.jpg',
+  udaipur: 'photo-1524492412937-b28074a5d7da.jpg',
+  santorini: 'photo-1570077188670-e3a8d69ac5ff.jpg',
+  paris: 'photo-1502602898657-3e91760cbb34.jpg',
+  tokyo: 'photo-1540959733332-eab4deabeeaf.jpg',
+  kyoto: 'photo-1493976040374-85c8e12f0c0e.jpg',
+  osaka: 'photo-1528164344705-47542687000d.jpg',
+  dubai: 'photo-1512453979798-5ea266f8880c.jpg',
+  bangkok: 'photo-1508009603885-50cf7c579365.jpg',
+  thailand: 'photo-1563492065599-3520f775eeed.jpg',
+  kohsamui: 'photo-1589394815804-964ed0be2eb5.jpg',
+  rome: 'photo-1552832230-c0197dd311b5.jpg',
+  florence: 'photo-1529260830199-42c24126f198.jpg',
+  venice: 'photo-1516483638261-f4dbaf036963.jpg',
+  maldives: 'photo-1514282401047-d79a71a590e8.jpg',
+  swiss: 'photo-1506905925346-21bda4d32df4.jpg',
+  switzerland: 'photo-1530122037265-a5f1f91d3b99.jpg',
+  zermatt: 'photo-1506905925346-21bda4d32df4.jpg',
+  matterhorn: 'photo-1530122037265-a5f1f91d3b99.jpg',
+  interlaken: 'photo-1476514525535-07fb3b4ae5f1.jpg',
+  newyork: 'photo-1496442226666-8d4d0e62e6e9.jpg',
+  manhattan: 'photo-1534430480872-3498386e7856.jpg',
+  niagara: 'photo-1534430480872-3498386e7856.jpg',
+  singapore: 'photo-1525625293386-3f8f99389edd.jpg',
+};
+const FLK = (...keywords) => {
+  const key = keywords.map((k) => k.toLowerCase()).find((k) => LOCAL_MAP[k]);
+  return `/assets/images/${LOCAL_MAP[key] || 'photo-1537996194471-e657df975ab4.jpg'}`;
+};
 
 // ── Destination definitions ─────────────────────────────────────────────────
 const destinations = [

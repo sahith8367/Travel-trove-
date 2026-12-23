@@ -161,12 +161,10 @@ const run = async () => {
     assert.ok(revs.json.data.length >= 1);
   });
 
-  // 8. Private group join restriction + public group listing
-  await test('Public groups list works; uninvited user cannot join private group', async () => {
-    const pub = await req('/chatrooms/public');
-    assert.equal(pub.status, 200);
-    assert.ok(pub.json.data.length >= 1);
-    assert.ok(pub.json.data.every((g) => !g.isPrivate));
+  // 8. Private group visibility, invite-accept, leave, and admin add/remove
+  await test('Private groups visible to all; uninvited blocked; invite/accept/leave/admin controls work', async () => {
+    const uMe = await req('/auth/me', { token: userToken });
+    const userId = uMe.json.data._id;
 
     // Admin creates a private group; demoUser is not invited
     const priv = await req('/chatrooms', {
@@ -183,9 +181,45 @@ const run = async () => {
     assert.equal(priv.status, 201);
     const privId = priv.json.data._id;
 
+    // Visible in All Groups list (even to uninvited users and visitors)
+    const allList = await req('/chatrooms/public', { token: userToken });
+    assert.equal(allList.status, 200);
+    const found = allList.json.data.find((g) => g._id === privId);
+    assert.ok(found && found.isPrivate === true, 'Private group must be visible to every user');
+    assert.equal(found.isMember, false);
+
+    // Uninvited join blocked
     const blocked = await req(`/chatrooms/${privId}/join`, { method: 'POST', token: userToken });
     assert.equal(blocked.status, 403);
-    assert.match(blocked.json.message, /private|permission denied/i);
+    assert.match(blocked.json.message, /invitation/i);
+
+    // Non-admin cannot send invite or add/remove members
+    const badAdd = await req(`/chatrooms/${privId}/members`, { method: 'POST', token: userToken, body: { userId } });
+    assert.equal(badAdd.status, 403);
+
+    // Admin sends invitation -> appears in user's pending invitations
+    const inv = await req(`/chatrooms/${privId}/invite`, { method: 'POST', token: adminToken, body: { userId } });
+    assert.equal(inv.status, 200);
+    const invList = await req('/chatrooms/invitations', { token: userToken });
+    assert.ok(invList.json.data.some((g) => g._id === privId), 'Expected pending invitation');
+
+    // User accepts invitation -> now a member
+    const acc = await req(`/chatrooms/${privId}/accept-invite`, { method: 'POST', token: userToken });
+    assert.equal(acc.status, 200);
+
+    // Member leaves group
+    const left = await req(`/chatrooms/${privId}/leave`, { method: 'POST', token: userToken });
+    assert.equal(left.status, 200);
+
+    // After leaving private group, cannot rejoin without new invite
+    const rejoin = await req(`/chatrooms/${privId}/join`, { method: 'POST', token: userToken });
+    assert.equal(rejoin.status, 403);
+
+    // Admin adds directly -> then removes member
+    const added = await req(`/chatrooms/${privId}/members`, { method: 'POST', token: adminToken, body: { userId } });
+    assert.equal(added.status, 200);
+    const removed = await req(`/chatrooms/${privId}/members/${userId}`, { method: 'DELETE', token: adminToken });
+    assert.equal(removed.status, 200);
   });
 
   // 9. Trip start date validation

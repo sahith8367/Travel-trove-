@@ -76,3 +76,7 @@ npm run build
 - **Date validation**: Trip start dates cannot be before today (enforced on both client and server for itineraries, travel groups, and bookings).
 - **External keys**: Replace the `RAZORPAY_*` values in `backend/.env` to enable live Razorpay payment checkout.
 - **Role checks**: `adminMiddleware` queries the live `User` document on every protected admin request so role changes take effect immediately.
+
+
+
+

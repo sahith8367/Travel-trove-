@@ -18,7 +18,7 @@ const pkgRules = [
     .isMongoId()
     .withMessage('A valid destinationId is required.'),
   body('title').trim().notEmpty().withMessage('Title is required.'),
-  body('price').isNumeric({ no_symbols: false }).withMessage('Price must be a number.'),
+  body('price').isFloat({ min: 0 }).withMessage('Price must be a non-negative number.'),
   body('durationDays')
     .optional()
     .isInt({ min: 1 })
@@ -29,7 +29,7 @@ const pkgRules = [
 
 const updatePkgRules = [
   body('title').optional().trim().notEmpty().withMessage('Title cannot be empty.'),
-  body('price').optional().isNumeric().withMessage('Price must be a number.'),
+  body('price').optional().isFloat({ min: 0 }).withMessage('Price must be a non-negative number.'),
   body('durationDays')
     .optional()
     .isInt({ min: 1 })

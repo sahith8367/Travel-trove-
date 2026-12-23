@@ -11,6 +11,7 @@ const chatRoomSchema = new Schema(
     isPrivate: { type: Boolean, default: false },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     invitedUsers: [{ type: Schema.Types.ObjectId, ref: 'User' }],
+    pendingInvites: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     members: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     dateRangeStart: { type: Date },
     dateRangeEnd: { type: Date },

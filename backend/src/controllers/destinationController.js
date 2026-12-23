@@ -1,52 +1,68 @@
 import { validationResult } from 'express-validator';
-import mongoose from 'mongoose';
 import Destination from '../models/Destination.js';
 import Package from '../models/Package.js';
 import Itinerary from '../models/Itinerary.js';
 import FavoriteGuide from '../models/FavoriteGuide.js';
+import {
+  escapeRegex,
+  isValidId,
+  parsePagination,
+  pickFields,
+  sendValidationError,
+} from '../utils/helpers.js';
 
-const sendValidationError = (res, errors) =>
-  res.status(422).json({ message: 'Validation failed', errors: errors.array() });
-
-const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const DESTINATION_FIELDS = [
+  'name',
+  'country',
+  'description',
+  'history',
+  'culture',
+  'attractions',
+  'activities',
+  'images',
+  'tags',
+  'bestSeasons',
+  'avgBudgetPerDay',
+  'location',
+];
 
 // ── GET /api/destinations ──────────────────────────────────────────────────
 export const getDestinations = async (req, res) => {
-  const {
-    search,
-    country,
-    minBudget,
-    maxBudget,
-    season,
-    tags,
-    page = '1',
-    limit = '12',
-  } = req.query;
+  const { search, country, minBudget, maxBudget, season, tags } = req.query;
 
   const filter = {};
 
   if (search) {
     filter.$text = { $search: search };
   }
-  if (country) {
-    filter.country = { $regex: country, $options: 'i' };
+  if (country?.trim()) {
+    filter.country = { $regex: escapeRegex(country.trim()), $options: 'i' };
   }
-  if (minBudget || maxBudget) {
-    filter.avgBudgetPerDay = {};
-    if (minBudget) filter.avgBudgetPerDay.$gte = Number(minBudget);
-    if (maxBudget) filter.avgBudgetPerDay.$lte = Number(maxBudget);
+
+  const budgetFilter = {};
+  if (minBudget !== undefined && minBudget !== '') {
+    const min = Number(minBudget);
+    if (!Number.isFinite(min)) return res.status(400).json({ message: 'minBudget must be a number.' });
+    budgetFilter.$gte = min;
   }
-  if (season) {
-    filter.bestSeasons = { $in: [new RegExp(season, 'i')] };
+  if (maxBudget !== undefined && maxBudget !== '') {
+    const max = Number(maxBudget);
+    if (!Number.isFinite(max)) return res.status(400).json({ message: 'maxBudget must be a number.' });
+    budgetFilter.$lte = max;
+  }
+  if (Object.keys(budgetFilter).length) {
+    filter.avgBudgetPerDay = budgetFilter;
+  }
+
+  if (season?.trim()) {
+    filter.bestSeasons = { $in: [new RegExp(escapeRegex(season.trim()), 'i')] };
   }
   if (tags) {
     const tagList = tags.split(',').map((t) => t.trim()).filter(Boolean);
     if (tagList.length) filter.tags = { $in: tagList };
   }
 
-  const pageNum = Math.max(1, parseInt(page, 10) || 1);
-  const limitNum = Math.min(50, Math.max(1, parseInt(limit, 10) || 12));
-  const skip = (pageNum - 1) * limitNum;
+  const { page, limit, skip } = parsePagination(req.query, 12, 50);
 
   // When doing a text search, also project the relevance score so the most
   // relevant results sort first. Without search, sort by name.
@@ -54,7 +70,7 @@ export const getDestinations = async (req, res) => {
   const sort = search ? { score: { $meta: 'textScore' } } : { name: 1 };
 
   let [destinations, total] = await Promise.all([
-    Destination.find(filter, projection).sort(sort).skip(skip).limit(limitNum),
+    Destination.find(filter, projection).sort(sort).skip(skip).limit(limit),
     Destination.countDocuments(filter),
   ]);
 
@@ -72,7 +88,7 @@ export const getDestinations = async (req, res) => {
       { attractions: regex },
     ];
     [destinations, total] = await Promise.all([
-      Destination.find(fallbackFilter).sort({ name: 1 }).skip(skip).limit(limitNum),
+      Destination.find(fallbackFilter).sort({ name: 1 }).skip(skip).limit(limit),
       Destination.countDocuments(fallbackFilter),
     ]);
   }
@@ -81,9 +97,9 @@ export const getDestinations = async (req, res) => {
     data: destinations,
     pagination: {
       total,
-      page: pageNum,
-      limit: limitNum,
-      totalPages: Math.ceil(total / limitNum),
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
     },
   });
 };
@@ -100,7 +116,7 @@ export const getMyFavoriteGuides = async (req, res) => {
 // ── POST /api/destinations/:id/favorite ────────────────────────────────────
 export const toggleFavoriteGuide = async (req, res) => {
   const { id } = req.params;
-  if (!mongoose.isValidObjectId(id)) {
+  if (!isValidId(id)) {
     return res.status(404).json({ message: 'This guide is unavailable.' });
   }
   const dest = await Destination.exists({ _id: id });
@@ -118,7 +134,7 @@ export const toggleFavoriteGuide = async (req, res) => {
 // ── GET /api/destinations/:id ──────────────────────────────────────────────
 export const getDestinationById = async (req, res) => {
   const { id } = req.params;
-  if (!mongoose.isValidObjectId(id)) {
+  if (!isValidId(id)) {
     return res.status(404).json({ message: 'This guide is unavailable.' });
   }
 
@@ -143,7 +159,7 @@ export const createDestination = async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return sendValidationError(res, errors);
 
-  const destination = await Destination.create(req.body);
+  const destination = await Destination.create(pickFields(req.body, DESTINATION_FIELDS));
   return res.status(201).json({ data: destination });
 };
 
@@ -151,10 +167,11 @@ export const createDestination = async (req, res) => {
 export const updateDestination = async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return sendValidationError(res, errors);
+  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Destination not found.' });
 
   const destination = await Destination.findByIdAndUpdate(
     req.params.id,
-    { $set: req.body },
+    { $set: pickFields(req.body, DESTINATION_FIELDS) },
     { new: true, runValidators: true }
   );
   if (!destination) return res.status(404).json({ message: 'Destination not found.' });
@@ -163,6 +180,8 @@ export const updateDestination = async (req, res) => {
 
 // ── DELETE /api/destinations/:id ───────────────────────────────────────────
 export const deleteDestination = async (req, res) => {
+  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Destination not found.' });
+
   const destination = await Destination.findByIdAndDelete(req.params.id);
   if (!destination) return res.status(404).json({ message: 'Destination not found.' });
   return res.status(200).json({ message: 'Destination deleted.' });

@@ -4,6 +4,12 @@ import Payment from '../models/Payment.js';
 import Package from '../models/Package.js';
 import Itinerary from '../models/Itinerary.js';
 import Destination from '../models/Destination.js';
+import {
+  isBeforeToday,
+  isEndBeforeStart,
+  isValidId,
+  sendValidationError,
+} from '../utils/helpers.js';
 import config from '../config/index.js';
 import {
   createOrder,
@@ -21,9 +27,7 @@ const daysFromNow = (date) =>
 // ── POST /api/bookings ─────────────────────────────────────────────────────
 export const createBooking = async (req, res) => {
   const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(422).json({ message: 'Validation failed', errors: errors.array() });
-  }
+  if (!errors.isEmpty()) return sendValidationError(res, errors);
 
   const {
     packageId,
@@ -34,17 +38,11 @@ export const createBooking = async (req, res) => {
     numTravelers = 1,
   } = req.body;
 
-  if (travelStartDate) {
-    const start = new Date(travelStartDate);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    start.setHours(0, 0, 0, 0);
-    if (start < today) {
-      return res.status(422).json({ message: 'Trip start date cannot be before today.' });
-    }
-    if (travelEndDate && new Date(travelEndDate) < new Date(travelStartDate)) {
-      return res.status(422).json({ message: 'Trip end date cannot be before the start date.' });
-    }
+  if (isBeforeToday(travelStartDate)) {
+    return res.status(422).json({ message: 'Trip start date cannot be before today.' });
+  }
+  if (isEndBeforeStart(travelStartDate, travelEndDate)) {
+    return res.status(422).json({ message: 'Trip end date cannot be before the start date.' });
   }
 
   if (!packageId && !itineraryId) {
@@ -60,6 +58,9 @@ export const createBooking = async (req, res) => {
   } else {
     const itin = await Itinerary.findById(itineraryId);
     if (!itin) return res.status(404).json({ message: 'Itinerary not found.' });
+    if (!itin.isPublic && itin.ownerId.toString() !== req.user.sub) {
+      return res.status(403).json({ message: 'Cannot book a private itinerary you do not own.' });
+    }
 
     const activityTotal = itin.days.reduce(
       (sum, day) => sum + day.activities.reduce((s, a) => s + (a.cost || 0), 0),
@@ -103,6 +104,7 @@ export const createBooking = async (req, res) => {
 
 // ── POST /api/bookings/:id/create-payment ──────────────────────────────────
 export const createPaymentOrder = async (req, res) => {
+  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Booking not found.' });
   const booking = await Booking.findById(req.params.id);
   if (!booking) return res.status(404).json({ message: 'Booking not found.' });
   if (booking.userId.toString() !== req.user.sub)
@@ -178,44 +180,50 @@ export const handleWebhook = async (req, res) => {
 
   console.log(`[webhook] Received event: ${event}`);
 
-  // Respond 200 immediately so Razorpay doesn't retry. Process async.
-  // (For MVP we process inline; for scale, push to a queue here.)
-  res.status(200).json({ message: 'ok' });
-
   if (!paymentEntity?.order_id) {
     console.warn('[webhook] No payment entity in payload — skipping DB update.');
-    return;
+    return res.status(200).json({ message: 'ok' });
   }
 
-  const payment = await Payment.findOne({ providerOrderId: paymentEntity.order_id });
-  if (!payment) {
-    console.warn(`[webhook] No Payment doc for orderId=${paymentEntity.order_id}`);
-    return;
-  }
+  try {
+    const payment = await Payment.findOne({ providerOrderId: paymentEntity.order_id });
+    if (!payment) {
+      console.warn(`[webhook] No Payment doc for orderId=${paymentEntity.order_id}`);
+      return res.status(200).json({ message: 'ok' });
+    }
 
-  payment.rawWebhookPayload = payload;
-  payment.providerPaymentId = paymentEntity.id || payment.providerPaymentId;
+    payment.rawWebhookPayload = payload;
+    payment.providerPaymentId = paymentEntity.id || payment.providerPaymentId;
 
-  if (event === 'payment.captured') {
-    payment.status = 'captured';
-    await payment.save();
-    await Booking.findByIdAndUpdate(payment.bookingId, { status: 'confirmed' });
-    console.log(`[webhook] ✓ Booking ${payment.bookingId} confirmed.`);
-  } else if (event === 'payment.failed') {
-    payment.status = 'failed';
-    await payment.save();
-    // Keep booking 'pending' so user can retry payment.
-    console.error(
-      `[webhook] ✗ Payment failed. bookingId=${payment.bookingId} orderId=${paymentEntity.order_id}`
-    );
-  } else {
-    await payment.save(); // persist raw payload even for unhandled events
-    console.log(`[webhook] Unhandled event ${event} — raw payload saved.`);
+    if (event === 'payment.captured') {
+      payment.status = 'captured';
+      await payment.save();
+      await Booking.findByIdAndUpdate(payment.bookingId, { status: 'confirmed' });
+      console.log(`[webhook] ✓ Booking ${payment.bookingId} confirmed.`);
+    } else if (event === 'payment.failed') {
+      // Never downgrade an already captured or refunded payment on a late failure event.
+      if (!['captured', 'refunded'].includes(payment.status)) {
+        payment.status = 'failed';
+      }
+      await payment.save();
+      console.error(
+        `[webhook] ✗ Payment failed. bookingId=${payment.bookingId} orderId=${paymentEntity.order_id}`
+      );
+    } else {
+      await payment.save();
+      console.log(`[webhook] Unhandled event ${event} — raw payload saved.`);
+    }
+
+    return res.status(200).json({ message: 'ok' });
+  } catch (err) {
+    console.error('[webhook] DB update failed:', err);
+    return res.status(500).json({ message: 'Webhook processing failed.' });
   }
 };
 
 // ── POST /api/bookings/:id/cancel ──────────────────────────────────────────
 export const cancelBooking = async (req, res) => {
+  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Booking not found.' });
   const booking = await Booking.findById(req.params.id);
   if (!booking) return res.status(404).json({ message: 'Booking not found.' });
   if (booking.userId.toString() !== req.user.sub)
@@ -234,25 +242,35 @@ export const cancelBooking = async (req, res) => {
   booking.status = 'cancelled';
   await booking.save();
 
-  let refundResult = null;
+  let refundInitiated = false;
+  let refundError = null;
   const payment = booking.paymentId
     ? await Payment.findById(booking.paymentId)
     : null;
 
   if (payment && payment.status === 'captured' && refundAmount > 0) {
     try {
-      refundResult = await createRefund(payment.providerPaymentId, refundAmount);
+      await createRefund(payment.providerPaymentId, refundAmount);
       payment.status = 'refunded';
       payment.refundAmount = refundAmount;
       await payment.save();
       booking.status = 'refunded';
       await booking.save();
+      refundInitiated = true;
       console.log(`[cancel] Refund initiated: ₹${refundAmount} for booking ${booking._id}`);
     } catch (err) {
-      // Booking is cancelled but refund call failed — flag for ops follow-up.
+      // Booking is cancelled, but refund call failed — report clearly for follow-up.
+      refundError = 'Automatic refund could not be completed. Please contact support.';
       console.error(`[cancel] Razorpay refund API error: ${err.message}`);
     }
   }
+
+  const baseNote =
+    refundPct === 0
+      ? 'No refund — travel date is within 3 days.'
+      : refundPct === 50
+      ? '50% refund — travel date is 3–6 days away.'
+      : 'Full refund — travel date is 7+ days away.';
 
   return res.status(200).json({
     data: booking,
@@ -261,12 +279,8 @@ export const cancelBooking = async (req, res) => {
       refundPercentage: refundPct,
       refundAmount,
       currency: booking.currency,
-      note:
-        refundPct === 0
-          ? 'No refund — travel date is within 3 days.'
-          : refundPct === 50
-          ? '50% refund — travel date is 3–6 days away.'
-          : 'Full refund — travel date is 7+ days away.',
+      refundInitiated,
+      note: refundError ? `${baseNote} ${refundError}` : baseNote,
     },
   });
 };
@@ -284,6 +298,7 @@ export const getMyBookings = async (req, res) => {
 
 // ── GET /api/bookings/:id ──────────────────────────────────────────────────
 export const getBookingById = async (req, res) => {
+  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Booking not found.' });
   const booking = await Booking.findById(req.params.id)
     .populate('packageId', 'title price durationDays images inclusions')
     .populate('itineraryId', 'title')

@@ -1,13 +1,22 @@
 import { validationResult } from 'express-validator';
 import Package from '../models/Package.js';
 import Destination from '../models/Destination.js';
+import { isValidId, pickFields, sendValidationError } from '../utils/helpers.js';
 
-const sendValidationError = (res, errors) =>
-  res.status(422).json({ message: 'Validation failed', errors: errors.array() });
+const PACKAGE_FIELDS = [
+  'destinationId',
+  'title',
+  'description',
+  'price',
+  'durationDays',
+  'inclusions',
+  'images',
+];
 
 // ── GET /api/packages/destination/:destinationId ───────────────────────────
 export const getPackagesByDestination = async (req, res) => {
   const { destinationId } = req.params;
+  if (!isValidId(destinationId)) return res.status(404).json({ message: 'Destination not found.' });
 
   const destExists = await Destination.exists({ _id: destinationId });
   if (!destExists) return res.status(404).json({ message: 'Destination not found.' });
@@ -21,6 +30,8 @@ export const getPackagesByDestination = async (req, res) => {
 
 // ── GET /api/packages/:id ──────────────────────────────────────────────────
 export const getPackageById = async (req, res) => {
+  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Package not found.' });
+
   const pkg = await Package.findById(req.params.id)
     .populate('destinationId', 'name country images location')
     .populate('createdBy', 'name avatarUrl');
@@ -37,7 +48,8 @@ export const createPackage = async (req, res) => {
   const destExists = await Destination.exists({ _id: req.body.destinationId });
   if (!destExists) return res.status(404).json({ message: 'Destination not found.' });
 
-  const pkg = await Package.create({ ...req.body, createdBy: req.user.sub });
+  const data = pickFields(req.body, PACKAGE_FIELDS);
+  const pkg = await Package.create({ ...data, createdBy: req.user.sub });
   return res.status(201).json({ data: pkg });
 };
 
@@ -45,10 +57,16 @@ export const createPackage = async (req, res) => {
 export const updatePackage = async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return sendValidationError(res, errors);
+  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Package not found.' });
+
+  const updates = pickFields(req.body, PACKAGE_FIELDS);
+  if (updates.destinationId && !(await Destination.exists({ _id: updates.destinationId }))) {
+    return res.status(404).json({ message: 'Destination not found.' });
+  }
 
   const pkg = await Package.findByIdAndUpdate(
     req.params.id,
-    { $set: req.body },
+    { $set: updates },
     { new: true, runValidators: true }
   );
   if (!pkg) return res.status(404).json({ message: 'Package not found.' });
@@ -57,6 +75,8 @@ export const updatePackage = async (req, res) => {
 
 // ── DELETE /api/packages/:id ───────────────────────────────────────────────
 export const deletePackage = async (req, res) => {
+  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Package not found.' });
+
   const pkg = await Package.findByIdAndDelete(req.params.id);
   if (!pkg) return res.status(404).json({ message: 'Package not found.' });
   return res.status(200).json({ message: 'Package deleted.' });

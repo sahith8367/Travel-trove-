@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { api, setAccessToken } from '../api/axiosInstance.js';
 
 const AuthCtx = createContext(null);

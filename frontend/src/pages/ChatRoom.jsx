@@ -1,146 +1,66 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Send, ChevronLeft, Loader2, Users, UserPlus, Lock, Globe, Share2, LogOut } from 'lucide-react';
 import { api } from '../api/axiosInstance.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
-import { Send, ChevronLeft, Loader2, Users, UserPlus, X, Lock, Globe, Share2 } from 'lucide-react';
+import InvitePanel from '../components/chat/InvitePanel.jsx';
+import MembersPanel from '../components/chat/MembersPanel.jsx';
+import SharePlanPanel from '../components/chat/SharePlanPanel.jsx';
 
-// ── InvitePanel ───────────────────────────────────────────────────────────────
-function InvitePanel({ roomId, onClose }) {
-  const qc                          = useQueryClient();
-  const [query, setQuery]           = useState('');
-  const [results, setResults]       = useState([]);
-  const [searching, setSearching]   = useState(false);
-  const [toast, setToast]           = useState(null);
-  const debounceRef                 = useRef(null);
-
-  const runSearch = useCallback(async (q) => {
-    if (q.trim().length < 2) { setResults([]); return; }
-    setSearching(true);
-    try {
-      const { data } = await api.get('/users/search', { params: { query: q } });
-      setResults(data.data);
-    } catch {
-      setResults([]);
-    } finally {
-      setSearching(false);
-    }
-  }, []);
-
-  const handleChange = (e) => {
-    const q = e.target.value;
-    setQuery(q);
-    clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => runSearch(q), 300);
-  };
-
-  const showToast = (ok, msg) => {
-    setToast({ ok, msg });
-    setTimeout(() => setToast(null), 3500);
-  };
-
-  const invite = async (userId) => {
-    try {
-      const { data } = await api.post(`/chatrooms/${roomId}/invite`, { userId });
-      showToast(true, data.message);
-      setResults((prev) => prev.filter((u) => u._id !== userId));
-      qc.invalidateQueries({ queryKey: ['chatroom', roomId] });
-    } catch (e) {
-      showToast(false, e.response?.data?.message || 'Invite failed.');
-    }
-  };
-
-  return (
-    <div className="mb-3 card p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <span className="text-sm font-semibold text-slate-700">Invite to Room</span>
-        <button onClick={onClose} className="rounded-lg p-1 hover:bg-slate-100 transition-colors text-slate-400 hover:text-slate-600">
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-
-      {toast && (
-        <p className={`mb-3 rounded-xl px-3 py-2 text-xs font-medium ${toast.ok ? 'bg-brand-50 text-brand-700 border border-brand-100' : 'bg-rose-50 text-rose-700 border border-rose-100'}`}>
-          {toast.msg}
-        </p>
-      )}
-
-      <input
-        autoFocus
-        className="input"
-        placeholder="Search by name or email…"
-        value={query}
-        onChange={handleChange}
-      />
-
-      {searching && (
-        <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-400">
-          <Loader2 className="h-3 w-3 animate-spin" /> Searching…
-        </p>
-      )}
-
-      {!searching && results.length > 0 && (
-        <ul className="mt-2 divide-y divide-slate-100">
-          {results.map((u) => (
-            <li key={u._id}>
-              <button
-                onClick={() => invite(u._id)}
-                className="flex w-full items-center justify-between rounded-xl px-2 py-2 text-sm hover:bg-brand-50 transition-colors"
-              >
-                <span className="font-medium text-slate-800">{u.name}</span>
-                <span className="text-xs text-slate-400">{u.email}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {!searching && query.trim().length >= 2 && results.length === 0 && (
-        <p className="mt-2 text-xs text-slate-400">No users found.</p>
-      )}
-    </div>
-  );
-}
-
-// ── ChatRoom ──────────────────────────────────────────────────────────────────
 export default function ChatRoom() {
-  const { roomId }  = useParams();
-  const { user }    = useAuth();
-  const socket      = useSocket();
-  const [messages, setMessages]     = useState([]);
-  const [input, setInput]           = useState('');
-  const [typing, setTyping]         = useState([]);
-  const [joined, setJoined]         = useState(false);
-  const [socketErr, setSocketErr]   = useState('');
-  const [showInvite, setShowInvite] = useState(false);
-  const [showSharePlan, setShowSharePlan] = useState(false);
-  const typingTimerRef              = useRef({});
-  const bottomRef                   = useRef(null);
+  const { roomId } = useParams();
+  const { user } = useAuth();
+  const socket = useSocket();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState('');
+  const [typing, setTyping] = useState([]);
+  const [joined, setJoined] = useState(false);
+  const [socketErr, setSocketErr] = useState('');
+  const [panel, setPanel] = useState(''); // '', 'invite', 'members', 'share'
+  const typingTimerRef = useRef({});
+  const bottomRef = useRef(null);
+
+  const togglePanel = (name) => setPanel((cur) => (cur === name ? '' : name));
+
+  const { data: roomData, isError: roomError, error: roomErrObj } = useQuery({
+    queryKey: ['chatroom', roomId],
+    queryFn: () => api.get(`/chatrooms/${roomId}`).then((r) => r.data.data),
+    retry: false,
+  });
 
   const { data: myItineraries } = useQuery({
     queryKey: ['itineraries', 'mine'],
-    queryFn:  () => api.get('/itineraries/mine').then((r) => r.data.data),
-    enabled:  showSharePlan,
-  });
-
-  const sharePlan = (itin) => {
-    if (!socket || !joined) return;
-    const text = `📋 Shared travel plan: ${itin.title} — ${window.location.origin}/itineraries/${itin._id}`;
-    socket.emit('send_message', { roomId, text }, (ack) => {
-      if (ack?.error) setSocketErr(ack.error);
-    });
-    setShowSharePlan(false);
-  };
-
-  const { data: roomData } = useQuery({
-    queryKey: ['chatroom', roomId],
-    queryFn:  () => api.get(`/chatrooms/${roomId}`).then((r) => r.data.data),
+    queryFn: () => api.get('/itineraries/mine').then((r) => r.data.data),
+    enabled: panel === 'share',
   });
 
   const { data: historyData, isPending: historyLoading } = useQuery({
     queryKey: ['messages', roomId],
-    queryFn:  () => api.get(`/chatrooms/${roomId}/messages`).then((r) => r.data),
+    queryFn: () => api.get(`/chatrooms/${roomId}/messages`).then((r) => r.data),
+    enabled: Boolean(roomData),
+  });
+
+  const leaveMutation = useMutation({
+    mutationFn: () => api.post(`/chatrooms/${roomId}/leave`).then((r) => r.data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['chatrooms'] });
+      navigate('/chat');
+    },
+    onError: (e) => setSocketErr(e.response?.data?.message || 'Could not leave group.'),
+  });
+
+  const removeMemberMutation = useMutation({
+    mutationFn: (memberId) => api.delete(`/chatrooms/${roomId}/members/${memberId}`).then((r) => r.data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['chatroom', roomId] });
+      qc.invalidateQueries({ queryKey: ['chatrooms'] });
+    },
+    onError: (e) => setSocketErr(e.response?.data?.message || 'Could not remove member.'),
   });
 
   useEffect(() => {
@@ -148,10 +68,14 @@ export default function ChatRoom() {
   }, [historyData]);
 
   useEffect(() => {
-    if (!socket) return;
+    if (!socket || !roomData) return;
 
     socket.emit('join_room', roomId, (ack) => {
-      if (ack?.error) { setSocketErr(ack.error); return; }
+      if (ack?.error) {
+        setSocketErr(ack.error);
+        return;
+      }
+      setSocketErr('');
       setJoined(true);
     });
 
@@ -170,12 +94,12 @@ export default function ChatRoom() {
     };
 
     socket.on('new_message', onNewMessage);
-    socket.on('typing',      onTyping);
+    socket.on('typing', onTyping);
     return () => {
       socket.off('new_message', onNewMessage);
-      socket.off('typing',      onTyping);
+      socket.off('typing', onTyping);
     };
-  }, [socket, roomId, user?._id]);
+  }, [socket, roomId, roomData, user?._id]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -203,101 +127,130 @@ export default function ChatRoom() {
     clearTimeout(typingTimerRef.current.id);
   };
 
-  if (!socket) {
+  const sharePlan = (itin) => {
+    if (!socket || !joined) return;
+    const text = `Shared travel plan: ${itin.title} — ${window.location.origin}/itineraries/${itin._id}`;
+    socket.emit('send_message', { roomId, text }, (ack) => {
+      if (ack?.error) setSocketErr(ack.error);
+    });
+    setPanel('');
+  };
+
+  if (roomError) {
     return (
-      <div className="flex h-64 items-center justify-center">
-        <p className="text-slate-500">Connecting to chat…</p>
+      <div className="mx-auto max-w-md card border-rose-200 bg-rose-50 p-8 text-center" role="alert">
+        <Lock className="mx-auto mb-3 h-8 w-8 text-rose-600" aria-hidden="true" />
+        <h1 className="text-lg font-bold text-rose-800">Access denied</h1>
+        <p className="mt-1.5 text-sm text-rose-700">
+          {roomErrObj?.response?.data?.message || 'You need to join or be invited to view this group.'}
+        </p>
+        <Link to="/chat" className="btn-primary mt-5">Back to Travel Groups</Link>
       </div>
     );
   }
 
+  if (!socket || !roomData) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-brand-600" />
+        <p className="ml-2 text-slate-500">Connecting to chat…</p>
+      </div>
+    );
+  }
+
+  const isGroupAdmin = Boolean(roomData.isGroupAdmin || roomData.createdBy === user?._id);
+  const canInvite = !roomData.isPrivate || isGroupAdmin;
+
   return (
     <div className="flex h-[calc(100vh-8rem)] flex-col">
       {/* Header */}
-      <div className="mb-3 flex items-center gap-3">
-        <Link to="/chat" className="rounded-xl p-1.5 text-brand-600 hover:bg-brand-50 transition-colors">
-          <ChevronLeft className="h-5 w-5" />
+      <div className="mb-3 flex items-center gap-2 flex-wrap">
+        <Link to="/chat" aria-label="Back to Travel Groups" className="rounded-xl p-1.5 text-brand-600 hover:bg-brand-50 transition-colors">
+          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
         </Link>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="truncate font-bold text-slate-900">{roomData?.name ?? 'Chat Room'}</h1>
-            {roomData && (
-              <span className={roomData.isPrivate ? 'badge-warning' : 'badge-success'}>
-                {roomData.isPrivate ? <><Lock className="h-3 w-3" aria-hidden="true" /> Private</> : <><Globe className="h-3 w-3" aria-hidden="true" /> Public</>}
-              </span>
-            )}
+            <h1 className="truncate font-bold text-slate-900">{roomData.name}</h1>
+            <span className={roomData.isPrivate ? 'badge-warning' : 'badge-success'}>
+              {roomData.isPrivate
+                ? <><Lock className="h-3 w-3" aria-hidden="true" /> Private</>
+                : <><Globe className="h-3 w-3" aria-hidden="true" /> Public</>}
+            </span>
+            {isGroupAdmin && <span className="badge-brand">Admin</span>}
           </div>
-          {roomData?.members?.length > 0 && (
-            <p className="flex items-center gap-1 text-xs text-slate-500">
-              <Users className="h-3 w-3" aria-hidden="true" />
-              {roomData.totalMemberCount ?? roomData.members.length} members
-            </p>
-          )}
+          <p className="flex items-center gap-1 text-xs text-slate-500">
+            <Users className="h-3 w-3" aria-hidden="true" />
+            {roomData.totalMemberCount ?? roomData.members?.length ?? 0} members
+          </p>
         </div>
+
         <button
-          onClick={() => { setShowSharePlan((v) => !v); setShowInvite(false); }}
-          title="Share travel plan"
+          onClick={() => togglePanel('members')}
           className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all ${
-            showSharePlan
+            panel === 'members'
               ? 'border-brand-300 bg-brand-50 text-brand-700'
               : 'border-slate-200 bg-white text-slate-600 hover:border-brand-300 hover:text-brand-700'
           }`}
         >
-          <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-          Share Plan
+          <Users className="h-3.5 w-3.5" aria-hidden="true" /> Members
         </button>
+
         <button
-          onClick={() => setShowInvite((v) => !v)}
-          title="Invite someone"
+          onClick={() => togglePanel('share')}
           className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all ${
-            showInvite
+            panel === 'share'
               ? 'border-brand-300 bg-brand-50 text-brand-700'
               : 'border-slate-200 bg-white text-slate-600 hover:border-brand-300 hover:text-brand-700'
           }`}
         >
-          <UserPlus className="h-3.5 w-3.5" />
-          Invite
+          <Share2 className="h-3.5 w-3.5" aria-hidden="true" /> Share Plan
         </button>
-        {!joined && !socketErr && (
-          <Loader2 className="h-4 w-4 animate-spin text-brand-600" />
+
+        {canInvite && (
+          <button
+            onClick={() => togglePanel('invite')}
+            className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all ${
+              panel === 'invite'
+                ? 'border-brand-300 bg-brand-50 text-brand-700'
+                : 'border-slate-200 bg-white text-slate-600 hover:border-brand-300 hover:text-brand-700'
+            }`}
+          >
+            <UserPlus className="h-3.5 w-3.5" aria-hidden="true" /> Invite
+          </button>
         )}
-        {socketErr && (
-          <p className="text-xs text-rose-600">{socketErr}</p>
-        )}
+
+        <button
+          onClick={() => confirm(`Leave "${roomData.name}"?`) && leaveMutation.mutate()}
+          disabled={leaveMutation.isPending}
+          className="flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-all"
+        >
+          <LogOut className="h-3.5 w-3.5" aria-hidden="true" /> Leave
+        </button>
       </div>
 
-      {/* Invite panel */}
-      {showInvite && (
-        <InvitePanel roomId={roomId} onClose={() => setShowInvite(false)} />
+      {socketErr && (
+        <p role="alert" className="mb-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          {socketErr}
+        </p>
       )}
 
-      {/* Share Travel Plan panel */}
-      {showSharePlan && (
-        <div className="mb-3 card p-4">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-sm font-semibold text-slate-700">Share a Travel Plan</span>
-            <button onClick={() => setShowSharePlan(false)} aria-label="Close share panel" className="rounded-lg p-1 hover:bg-slate-100 text-slate-400">
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-          {!myItineraries?.length ? (
-            <p className="text-xs text-slate-500">You have no saved itineraries yet. <Link to="/itineraries/new" className="text-brand-600 underline">Create one</Link>.</p>
-          ) : (
-            <ul className="divide-y divide-slate-100 max-h-40 overflow-y-auto">
-              {myItineraries.map((it) => (
-                <li key={it._id}>
-                  <button
-                    onClick={() => sharePlan(it)}
-                    className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-sm hover:bg-brand-50"
-                  >
-                    <span className="font-medium text-slate-800 truncate">{it.title}</span>
-                    <span className="text-xs font-semibold text-brand-600 shrink-0 ml-2">Send</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+      {panel === 'invite' && canInvite && (
+        <InvitePanel roomId={roomId} isGroupAdmin={isGroupAdmin} onClose={() => setPanel('')} />
+      )}
+
+      {panel === 'members' && (
+        <MembersPanel
+          roomData={roomData}
+          currentUserId={user?._id}
+          isGroupAdmin={isGroupAdmin}
+          onRemoveMember={(memberId) => removeMemberMutation.mutate(memberId)}
+          isRemoving={removeMemberMutation.isPending}
+          onClose={() => setPanel('')}
+        />
+      )}
+
+      {panel === 'share' && (
+        <SharePlanPanel itineraries={myItineraries} onShare={sharePlan} onClose={() => setPanel('')} />
       )}
 
       {/* Messages */}
@@ -309,7 +262,7 @@ export default function ChatRoom() {
         ) : messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
             <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-50">
-              <Send className="h-5 w-5 text-brand-400" />
+              <Send className="h-5 w-5 text-brand-400" aria-hidden="true" />
             </div>
             <p className="text-sm font-medium text-slate-600">No messages yet</p>
             <p className="text-xs text-slate-400 mt-1">Say hello to start the conversation!</p>
@@ -325,9 +278,7 @@ export default function ChatRoom() {
                   </div>
                 )}
                 <div className={`max-w-[70%] flex flex-col gap-0.5 ${isMe ? 'items-end' : 'items-start'}`}>
-                  {!isMe && (
-                    <span className="ml-1 text-xs text-slate-500">{msg.senderId?.name}</span>
-                  )}
+                  {!isMe && <span className="ml-1 text-xs text-slate-500">{msg.senderId?.name}</span>}
                   <div className={`rounded-2xl px-3.5 py-2 text-sm ${
                     isMe
                       ? 'rounded-tr-sm bg-brand-600 text-white'
@@ -373,9 +324,10 @@ export default function ChatRoom() {
         <button
           onClick={sendMessage}
           disabled={!joined || !input.trim()}
+          aria-label="Send message"
           className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-50 transition-colors"
         >
-          <Send className="h-4 w-4" />
+          <Send className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
     </div>

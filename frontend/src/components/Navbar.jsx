@@ -40,7 +40,7 @@ export default function Navbar() {
           </span>
         </NavLink>
 
-        <div className="flex items-center gap-0.5 flex-wrap">
+        <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
           <NavLink to="/" end className={cls}>Guides</NavLink>
           <NavLink to="/itineraries/new" className={cls}>Plan Trip</NavLink>
           <NavLink to="/chat" className={cls}>Travel Groups</NavLink>

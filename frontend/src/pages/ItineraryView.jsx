@@ -4,17 +4,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { api } from '../api/axiosInstance.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { Heart, Copy, Edit2, ChevronLeft, Globe, Lock, Loader2, Clock, MapPin, Share2, Star, Calendar } from 'lucide-react';
-
-function Stars({ rating }) {
-  return (
-    <span className="flex items-center gap-0.5" aria-label={`${rating} out of 5 stars`}>
-      {[1, 2, 3, 4, 5].map((s) => (
-        <Star key={s} className={`h-3.5 w-3.5 ${s <= Math.round(rating) ? 'text-amber-400 fill-amber-400' : 'text-slate-200 fill-slate-200'}`} aria-hidden="true" />
-      ))}
-    </span>
-  );
-}
+import { Heart, Copy, Edit2, ChevronLeft, Globe, Lock, Loader2, Clock, MapPin, Share2, Calendar } from 'lucide-react';
+import StarRating from '../components/StarRating.jsx';
 
 export default function ItineraryView() {
   const { id }   = useParams();
@@ -275,7 +266,7 @@ export default function ItineraryView() {
           {reviewsData && (
             <div className="flex items-center gap-2">
               <span className="text-2xl font-extrabold text-slate-900">{reviewsData.avgRating ?? '—'}</span>
-              {reviewsData.avgRating && <Stars rating={reviewsData.avgRating} />}
+              {reviewsData.avgRating && <StarRating rating={reviewsData.avgRating} />}
               <span className="text-xs text-slate-500">({reviewsData.totalReviews} review{reviewsData.totalReviews !== 1 ? 's' : ''})</span>
             </div>
           )}
@@ -358,7 +349,7 @@ export default function ItineraryView() {
                       {(rev.userId?.name ?? '?')[0].toUpperCase()}
                     </div>
                     <span className="text-sm font-medium text-slate-800">{rev.userId?.name ?? 'Anonymous'}</span>
-                    <Stars rating={rev.rating} />
+                    <StarRating rating={rev.rating} />
                     {rev.location && <span className="badge-muted">{rev.location}</span>}
                     {rev.activity && <span className="badge-brand">{rev.activity}</span>}
                   </div>

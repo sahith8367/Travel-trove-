@@ -7,19 +7,16 @@ dotenv.config();
 const config = {
   env: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT) || 5000,
+  frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
 
   // Database
   mongoUri: process.env.MONGO_URI || '',
 
-  // Auth (not wired up yet)
+  // Auth
   jwtSecret: process.env.JWT_SECRET || '',
   jwtRefreshSecret: process.env.JWT_REFRESH_SECRET || '',
 
-  // Third-party integrations (not wired up yet)
-  twilio: {
-    sid: process.env.TWILIO_SID || '',
-    authToken: process.env.TWILIO_AUTH_TOKEN || '',
-  },
+  // Payments
   razorpay: {
     keyId: process.env.RAZORPAY_KEY_ID || '',
     keySecret: process.env.RAZORPAY_KEY_SECRET || '',

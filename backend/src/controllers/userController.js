@@ -1,11 +1,12 @@
 import User from '../models/User.js';
+import { escapeRegex } from '../utils/helpers.js';
 
 // ── GET /api/users/search?query= ───────────────────────────────────────────
 export const searchUsers = async (req, res) => {
   const raw = (req.query.query ?? '').trim();
   if (!raw) return res.status(400).json({ message: 'query is required.' });
 
-  const regex = new RegExp(raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+  const regex = new RegExp(escapeRegex(raw), 'i');
   const users = await User.find({
     _id: { $ne: req.user.sub },
     $or: [{ name: regex }, { email: regex }],

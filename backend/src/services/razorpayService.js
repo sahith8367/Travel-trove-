@@ -32,6 +32,8 @@ export const createOrder = (amount, currency = 'INR', receipt) =>
  * @returns {boolean}
  */
 export const verifyWebhookSignature = (rawBody, signature) => {
+  if (!rawBody || !signature || typeof signature !== 'string') return false;
+
   const expected = crypto
     .createHmac('sha256', config.razorpay.keySecret)
     .update(rawBody)

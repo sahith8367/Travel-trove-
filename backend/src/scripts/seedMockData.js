@@ -14,8 +14,7 @@ import Payment from '../models/Payment.js';
 import ChatRoom from '../models/ChatRoom.js';
 import Message from '../models/Message.js';
 
-const unsplash = (id) =>
-  `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=900&q=80`;
+const unsplash = (id) => `/assets/images/photo-${id}.jpg`;
 
 // ── 1) Destinations (30 verified Unsplash photos) ──────────────────────────
 const DESTINATIONS = [

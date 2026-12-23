@@ -1,11 +1,14 @@
 import { validationResult } from 'express-validator';
-import mongoose from 'mongoose';
 import Itinerary from '../models/Itinerary.js';
 import Favorite from '../models/Favorite.js';
 import User from '../models/User.js';
-
-const sendValidation = (res, errors) =>
-  res.status(422).json({ message: 'Validation failed', errors: errors.array() });
+import {
+  isBeforeToday,
+  isEndBeforeStart,
+  isValidId,
+  parsePagination,
+  sendValidationError,
+} from '../utils/helpers.js';
 
 const isOwner = (itinerary, userId) => {
   // ownerId may be populated (User doc) or raw ObjectId — handle both
@@ -19,26 +22,22 @@ const isAdminUser = async (userId) => {
   return u?.role === 'admin';
 };
 
-const isBeforeToday = (dateStr) => {
-  if (!dateStr) return false;
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return false;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  d.setHours(0, 0, 0, 0);
-  return d < today;
+const toDateKey = (value) => {
+  if (!value) return '';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
 };
 
 // ── POST /api/itineraries ──────────────────────────────────────────────────
 export const createItinerary = async (req, res) => {
   const errors = validationResult(req);
-  if (!errors.isEmpty()) return sendValidation(res, errors);
+  if (!errors.isEmpty()) return sendValidationError(res, errors);
 
   const { title, image, destinationId, startDate, endDate, preferences, days, isPublic } = req.body;
   if (isBeforeToday(startDate)) {
     return res.status(422).json({ message: 'Trip start date cannot be before today.' });
   }
-  if (startDate && endDate && new Date(endDate) < new Date(startDate)) {
+  if (isEndBeforeStart(startDate, endDate)) {
     return res.status(422).json({ message: 'Trip end date cannot be before the start date.' });
   }
 
@@ -67,6 +66,8 @@ export const getAllItineraries = async (_req, res) => {
 
 // ── GET /api/itineraries/:id ───────────────────────────────────────────────
 export const getItineraryById = async (req, res) => {
+  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Itinerary not found.' });
+
   const itinerary = await Itinerary.findById(req.params.id)
     .populate('ownerId', 'name avatarUrl')
     .populate('destinationId', 'name country images');
@@ -75,7 +76,9 @@ export const getItineraryById = async (req, res) => {
 
   if (!itinerary.isPublic) {
     if (!req.user?.sub) return res.status(401).json({ message: 'Login required to view private itineraries.' });
-    if (!isOwner(itinerary, req.user.sub)) return res.status(403).json({ message: 'This itinerary is private.' });
+    if (!isOwner(itinerary, req.user.sub) && !(await isAdminUser(req.user.sub))) {
+      return res.status(403).json({ message: 'This itinerary is private.' });
+    }
   }
 
   return res.status(200).json({ data: itinerary });
@@ -92,15 +95,16 @@ export const getMyItineraries = async (req, res) => {
 // ── GET /api/itineraries/destination/:destinationId ────────────────────────
 export const getPublicItinerariesByDestination = async (req, res) => {
   const { destinationId } = req.params;
-  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-  const limit = Math.min(20, parseInt(req.query.limit, 10) || 10);
+  if (!isValidId(destinationId)) return res.status(404).json({ message: 'Destination not found.' });
+
+  const { page, limit, skip } = parsePagination(req.query, 10, 20);
 
   const [data, total] = await Promise.all([
     Itinerary.find({ destinationId, isPublic: true })
       .select('title image ownerId favoritesCount isTemplate clonedFrom createdAt')
       .populate('ownerId', 'name avatarUrl')
       .sort({ favoritesCount: -1, createdAt: -1 })
-      .skip((page - 1) * limit)
+      .skip(skip)
       .limit(limit),
     Itinerary.countDocuments({ destinationId, isPublic: true }),
   ]);
@@ -114,7 +118,8 @@ export const getPublicItinerariesByDestination = async (req, res) => {
 // ── PUT /api/itineraries/:id ───────────────────────────────────────────────
 export const updateItinerary = async (req, res) => {
   const errors = validationResult(req);
-  if (!errors.isEmpty()) return sendValidation(res, errors);
+  if (!errors.isEmpty()) return sendValidationError(res, errors);
+  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Itinerary not found.' });
 
   const itinerary = await Itinerary.findById(req.params.id);
   if (!itinerary) return res.status(404).json({ message: 'Itinerary not found.' });
@@ -123,12 +128,13 @@ export const updateItinerary = async (req, res) => {
     return res.status(403).json({ message: 'Permission denied' });
 
   const { title, image, destinationId, startDate, endDate, preferences, days, isPublic } = req.body;
-  if (startDate !== undefined && isBeforeToday(startDate)) {
+  const startChanged = startDate !== undefined && toDateKey(startDate) !== toDateKey(itinerary.startDate);
+  if (startChanged && isBeforeToday(startDate)) {
     return res.status(422).json({ message: 'Trip start date cannot be before today.' });
   }
   const effectiveStart = startDate !== undefined ? startDate : itinerary.startDate;
   const effectiveEnd = endDate !== undefined ? endDate : itinerary.endDate;
-  if (effectiveStart && effectiveEnd && new Date(effectiveEnd) < new Date(effectiveStart)) {
+  if (isEndBeforeStart(effectiveStart, effectiveEnd)) {
     return res.status(422).json({ message: 'Trip end date cannot be before the start date.' });
   }
 
@@ -147,6 +153,8 @@ export const updateItinerary = async (req, res) => {
 
 // ── DELETE /api/itineraries/:id ────────────────────────────────────────────
 export const deleteItinerary = async (req, res) => {
+  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Itinerary not found.' });
+
   const itinerary = await Itinerary.findById(req.params.id);
   if (!itinerary) return res.status(404).json({ message: 'Itinerary not found.' });
   const admin = await isAdminUser(req.user.sub);
@@ -159,6 +167,8 @@ export const deleteItinerary = async (req, res) => {
 
 // ── POST /api/itineraries/:id/clone ───────────────────────────────────────
 export const cloneItinerary = async (req, res) => {
+  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Itinerary not found.' });
+
   const original = await Itinerary.findById(req.params.id);
   if (!original) return res.status(404).json({ message: 'Itinerary not found.' });
 
@@ -186,6 +196,7 @@ export const cloneItinerary = async (req, res) => {
 export const toggleFavorite = async (req, res) => {
   const itineraryId = req.params.id;
   const userId = req.user.sub;
+  if (!isValidId(itineraryId)) return res.status(404).json({ message: 'Itinerary not found.' });
 
   const itinerary = await Itinerary.findById(itineraryId);
   if (!itinerary) return res.status(404).json({ message: 'Itinerary not found.' });
@@ -195,38 +206,35 @@ export const toggleFavorite = async (req, res) => {
     return res.status(403).json({ message: 'Cannot favorite a private itinerary.' });
   }
 
-  const existing = await Favorite.findOne({ userId, itineraryId });
-
-  if (existing) {
-    // Un-favorite: remove doc and decrement counter atomically.
-    await Promise.all([
-      existing.deleteOne(),
-      Itinerary.updateOne({ _id: itineraryId }, { $inc: { favoritesCount: -1 } }),
-    ]);
-    const updated = await Itinerary.findById(itineraryId).select('favoritesCount');
+  const removed = await Favorite.findOneAndDelete({ userId, itineraryId });
+  if (removed) {
+    const updated = await Itinerary.findByIdAndUpdate(
+      itineraryId,
+      { $inc: { favoritesCount: -1 } },
+      { new: true }
+    ).select('favoritesCount');
     return res.status(200).json({
       favorited: false,
       isFavorited: false,
-      favoritesCount: updated.favoritesCount,
+      favoritesCount: Math.max(0, updated.favoritesCount),
     });
   }
 
-  // Favorite: insert doc and increment counter atomically.
-  // The compound unique index guards against a concurrent duplicate — catch it gracefully.
+  // Create Favorite first so a duplicate-key race never double-increments favoritesCount.
   try {
-    await Promise.all([
-      Favorite.create({ userId, itineraryId }),
-      Itinerary.updateOne({ _id: itineraryId }, { $inc: { favoritesCount: 1 } }),
-    ]);
+    await Favorite.create({ userId, itineraryId });
   } catch (err) {
     if (err.code === 11000) {
-      // Race condition: already favorited between the findOne check and the create.
       return res.status(409).json({ message: 'Already favorited.' });
     }
     throw err;
   }
 
-  const updated = await Itinerary.findById(itineraryId).select('favoritesCount');
+  const updated = await Itinerary.findByIdAndUpdate(
+    itineraryId,
+    { $inc: { favoritesCount: 1 } },
+    { new: true }
+  ).select('favoritesCount');
   return res.status(200).json({
     favorited: true,
     isFavorited: true,

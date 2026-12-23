@@ -14,12 +14,11 @@ import adminMiddleware from '../middleware/adminMiddleware.js';
 
 const router = Router();
 
-const destRules = [
-  body('name').trim().notEmpty().withMessage('Name is required.'),
+const optionalDestRules = [
   body('avgBudgetPerDay')
     .optional()
-    .isNumeric()
-    .withMessage('avgBudgetPerDay must be a number.'),
+    .isFloat({ min: 0 })
+    .withMessage('avgBudgetPerDay must be a non-negative number.'),
   body('location.lat')
     .optional()
     .isFloat({ min: -90, max: 90 })
@@ -37,12 +36,15 @@ const destRules = [
   body('culture').optional().isString(),
 ];
 
-const updateRules = destRules.map((rule) =>
-  // On update, name is not required — override the notEmpty check.
-  rule.builder?.fields?.includes('name')
-    ? body('name').optional().trim().notEmpty().withMessage('Name cannot be empty.')
-    : rule
-);
+const destRules = [
+  body('name').trim().notEmpty().withMessage('Name is required.'),
+  ...optionalDestRules,
+];
+
+const updateRules = [
+  body('name').optional().trim().notEmpty().withMessage('Name cannot be empty.'),
+  ...optionalDestRules,
+];
 
 router.get('/', getDestinations);
 router.get('/favorites', authMiddleware, getMyFavoriteGuides);

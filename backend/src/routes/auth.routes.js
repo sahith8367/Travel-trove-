@@ -24,7 +24,7 @@ const signupRules = [
     }
     return true;
   }),
-  body('email').optional().isEmail().normalizeEmail().withMessage('Invalid email.'),
+  body('email').optional().trim().isEmail().toLowerCase().withMessage('Invalid email.'),
   body('phone')
     .optional()
     .matches(/^\+?[1-9]\d{6,14}$/)
