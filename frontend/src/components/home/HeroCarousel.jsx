@@ -109,7 +109,7 @@ export default function HeroCarousel({ draft, setDraft, search, onSearch, onQuic
             )}
             <button
               type="submit"
-              className="group/btn inline-flex shrink-0 items-center gap-1.5 rounded-full bg-gradient-to-r from-brand-700 to-brand-500 px-5 py-2.5 text-sm font-semibold text-white shadow-md transition-all duration-200 hover:from-brand-800 hover:to-brand-600 hover:shadow-lg active:scale-95 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 sm:px-6"
+              className="group/btn inline-flex shrink-0 items-center gap-1.5 rounded-full bg-gradient-to-r from-brand-700 via-brand-600 to-accent-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md transition-all duration-200 hover:from-brand-800 hover:via-brand-700 hover:to-accent-700 hover:shadow-lg active:scale-95 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 sm:px-6"
             >
               <span>Search</span>
               <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover/btn:translate-x-0.5" aria-hidden="true" />

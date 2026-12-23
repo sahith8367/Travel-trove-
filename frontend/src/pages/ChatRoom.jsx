@@ -21,11 +21,16 @@ export default function ChatRoom() {
   const [typing, setTyping] = useState([]);
   const [joined, setJoined] = useState(false);
   const [socketErr, setSocketErr] = useState('');
+  const [shareErr, setShareErr] = useState('');
+  const [sharing, setSharing] = useState(false);
   const [panel, setPanel] = useState(''); // '', 'invite', 'members', 'share'
   const typingTimerRef = useRef({});
   const bottomRef = useRef(null);
 
-  const togglePanel = (name) => setPanel((cur) => (cur === name ? '' : name));
+  const togglePanel = (name) => {
+    setShareErr('');
+    setPanel((cur) => (cur === name ? '' : name));
+  };
 
   const { data: roomData, isError: roomError, error: roomErrObj } = useQuery({
     queryKey: ['chatroom', roomId],
@@ -80,7 +85,7 @@ export default function ChatRoom() {
     });
 
     const onNewMessage = (msg) => {
-      setMessages((prev) => [...prev, msg]);
+      setMessages((prev) => (prev.some((m) => m._id && m._id === msg._id) ? prev : [...prev, msg]));
       setTyping((prev) => prev.filter((id) => id !== msg.senderId?._id));
     };
 
@@ -127,13 +132,25 @@ export default function ChatRoom() {
     clearTimeout(typingTimerRef.current.id);
   };
 
-  const sharePlan = (itin) => {
-    if (!socket || !joined) return;
-    const text = `Shared travel plan: ${itin.title} — ${window.location.origin}/itineraries/${itin._id}`;
-    socket.emit('send_message', { roomId, text }, (ack) => {
-      if (ack?.error) setSocketErr(ack.error);
-    });
-    setPanel('');
+  const sharePlan = async (itin) => {
+    if (sharing) return;
+    setShareErr('');
+    setSharing(true);
+    try {
+      const { data } = await api.post(`/chatrooms/${roomId}/share-itinerary`, {
+        itineraryId: itin._id,
+      });
+      if (data?.data) {
+        setMessages((prev) =>
+          prev.some((m) => m._id && m._id === data.data._id) ? prev : [...prev, data.data]
+        );
+      }
+      setPanel('');
+    } catch (err) {
+      setShareErr(err.response?.data?.message || 'Could not share travel plan.');
+    } finally {
+      setSharing(false);
+    }
   };
 
   if (roomError) {
@@ -250,7 +267,13 @@ export default function ChatRoom() {
       )}
 
       {panel === 'share' && (
-        <SharePlanPanel itineraries={myItineraries} onShare={sharePlan} onClose={() => setPanel('')} />
+        <SharePlanPanel
+          itineraries={myItineraries}
+          sharing={sharing}
+          error={shareErr}
+          onShare={sharePlan}
+          onClose={() => { setShareErr(''); setPanel(''); }}
+        />
       )}
 
       {/* Messages */}
@@ -284,7 +307,26 @@ export default function ChatRoom() {
                       ? 'rounded-tr-sm bg-brand-600 text-white'
                       : 'rounded-tl-sm bg-slate-100 text-slate-800'
                   }`}>
-                    {msg.text}
+                    {msg.sharedItinerary?.itineraryId ? (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-xs opacity-90">
+                          <Globe className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> Shared travel plan
+                        </div>
+                        <p className="font-semibold">{msg.sharedItinerary.title}</p>
+                        <Link
+                          to={`/itineraries/${msg.sharedItinerary.itineraryId}`}
+                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                            isMe
+                              ? 'bg-white/20 text-white hover:bg-white/30'
+                              : 'bg-white text-brand-700 ring-1 ring-slate-200 hover:bg-brand-50'
+                          }`}
+                        >
+                          Open Itinerary →
+                        </Link>
+                      </div>
+                    ) : (
+                      msg.text
+                    )}
                   </div>
                   <span className="mx-1 text-xs text-slate-400">
                     {msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}

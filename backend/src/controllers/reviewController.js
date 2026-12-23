@@ -2,8 +2,8 @@ import { validationResult } from 'express-validator';
 import mongoose from 'mongoose';
 import Review from '../models/Review.js';
 import Destination from '../models/Destination.js';
-import Package from '../models/Package.js';
 import Itinerary from '../models/Itinerary.js';
+import ChatRoom from '../models/ChatRoom.js';
 import Place from '../models/Place.js';
 import User from '../models/User.js';
 import {
@@ -14,21 +14,12 @@ import {
 } from '../utils/helpers.js';
 
 // ── Target existence validators ────────────────────────────────────────────
-// Returns { exists, forbidden } so callers can't review someone else's private itinerary.
-const verifyTarget = async (targetType, targetId, userId) => {
+const verifyTarget = async (targetType, targetId) => {
   switch (targetType) {
     case 'destination':
       return { exists: Boolean(await Destination.exists({ _id: targetId })), forbidden: false };
-    case 'package':
-      return { exists: Boolean(await Package.exists({ _id: targetId })), forbidden: false };
-    case 'itinerary': {
-      const itin = await Itinerary.findById(targetId).select('isPublic ownerId');
-      if (!itin) return { exists: false, forbidden: false };
-      if (!itin.isPublic && itin.ownerId.toString() !== userId) {
-        return { exists: true, forbidden: true };
-      }
-      return { exists: true, forbidden: false };
-    }
+    case 'itinerary':
+      return { exists: Boolean(await Itinerary.exists({ _id: targetId })), forbidden: false };
     case 'hotel':
       return { exists: Boolean(await Place.exists({ _id: targetId, type: 'hotel' })), forbidden: false };
     case 'restaurant':
@@ -36,6 +27,73 @@ const verifyTarget = async (targetType, targetId, userId) => {
     default:
       return { exists: false, forbidden: false };
   }
+};
+
+const GUIDE_REVIEW_DENIED_MSG =
+  'Only admins, users who created, cloned, or follow an itinerary for this destination, or members of its travel group can review this guide.';
+
+// Checks whether a user is allowed to review a destination guide.
+const checkDestinationReviewAccess = async (userId, destinationId) => {
+  if (!userId) {
+    return {
+      canReview: false,
+      reason: 'auth_required',
+      message: 'Please log in to write a review or rate this guide.',
+    };
+  }
+
+  const user = await User.findById(userId).select('role');
+  if (user?.role === 'admin') {
+    return { canReview: true, reason: 'admin', message: null };
+  }
+
+  const [ownedItinerary, inTravelGroup, followsItinerary] = await Promise.all([
+    Itinerary.findOne({ destinationId, ownerId: userId }).select('clonedFrom'),
+    ChatRoom.exists({ destinationId, members: userId }),
+    Itinerary.exists({ destinationId, followers: userId }),
+  ]);
+
+  if (ownedItinerary) {
+    return {
+      canReview: true,
+      reason: ownedItinerary.clonedFrom ? 'itinerary_cloned' : 'itinerary_owner',
+      message: null,
+    };
+  }
+  if (inTravelGroup) return { canReview: true, reason: 'group_member', message: null };
+  if (followsItinerary) return { canReview: true, reason: 'itinerary_follower', message: null };
+
+  return { canReview: false, reason: 'not_eligible', message: GUIDE_REVIEW_DENIED_MSG };
+};
+
+// ── GET /api/reviews/can-review?targetType=&targetId= ──────────────────────
+export const canReviewTarget = async (req, res) => {
+  const { targetType, targetId } = req.query;
+  if (!targetType || !targetId || !isValidId(targetId)) {
+    return res.status(400).json({ message: 'Valid targetType and targetId are required.' });
+  }
+
+  if (targetType === 'itinerary') {
+    if (!req.user?.sub) {
+      return res.status(200).json({
+        canReview: false,
+        reason: 'auth_required',
+        message: 'Please log in to rate or review this itinerary.',
+      });
+    }
+    return res.status(200).json({ canReview: true, reason: 'authenticated', message: null });
+  }
+
+  if (targetType === 'destination') {
+    const result = await checkDestinationReviewAccess(req.user?.sub, targetId);
+    return res.status(200).json(result);
+  }
+
+  return res.status(200).json({
+    canReview: Boolean(req.user?.sub),
+    reason: req.user?.sub ? 'authenticated' : 'auth_required',
+    message: req.user?.sub ? null : 'Please log in to submit a review.',
+  });
 };
 
 // ── POST /api/reviews ──────────────────────────────────────────────────────
@@ -46,12 +104,16 @@ export const createReview = async (req, res) => {
 
   const { targetType, targetId, rating, text, location, activity, images } = req.body;
 
-  const { exists, forbidden } = await verifyTarget(targetType, targetId, req.user.sub);
+  const { exists } = await verifyTarget(targetType, targetId);
   if (!exists) {
     return res.status(404).json({ message: `No ${targetType} found with that ID.` });
   }
-  if (forbidden) {
-    return res.status(403).json({ message: 'Cannot review a private itinerary you do not own.' });
+
+  if (targetType === 'destination') {
+    const access = await checkDestinationReviewAccess(req.user.sub, targetId);
+    if (!access.canReview) {
+      return res.status(403).json({ message: access.message });
+    }
   }
 
   const existing = await Review.findOne({ userId: req.user.sub, targetType, targetId });
@@ -155,7 +217,7 @@ export const markHelpful = async (req, res) => {
   const updated = await Review.findOneAndUpdate(
     { _id: req.params.id, helpfulVoters: { $ne: userId } },
     { $addToSet: { helpfulVoters: userId }, $inc: { helpfulVotes: 1 } },
-    { new: true }
+    { returnDocument: 'after' }
   ).select('helpfulVotes');
 
   if (!updated) {

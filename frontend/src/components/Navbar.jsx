@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
-import { Compass, ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
+import BrandLogo from './BrandLogo.jsx';
 
 export default function Navbar() {
   const { user } = useAuth();
@@ -14,17 +15,15 @@ export default function Navbar() {
   }, []);
 
   const cls = ({ isActive }) =>
-    `rounded-lg px-3 py-2 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500/40 ${
-      isActive
-        ? 'bg-brand-50 text-brand-700 font-semibold'
-        : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+    `rounded-lg px-3 py-2 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500/40 ${isActive
+      ? 'bg-brand-50 text-brand-700 font-semibold'
+      : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900'
     }`;
 
   return (
     <header
-      className={`sticky top-0 z-40 bg-white/95 backdrop-blur-sm transition-all duration-200 ${
-        scrolled ? 'shadow-md' : 'border-b border-slate-200'
-      }`}
+      className={`sticky top-0 z-40 bg-white/95 backdrop-blur-sm transition-all duration-200 ${scrolled ? 'shadow-md' : 'border-b border-slate-200'
+        }`}
     >
       <a
         href="#main-content"
@@ -33,11 +32,12 @@ export default function Navbar() {
         Skip to main content
       </a>
       <nav aria-label="Main navigation" className="flex w-full items-center justify-between gap-2 px-4 py-3 sm:px-6 lg:px-10 flex-wrap">
-        <NavLink to="/" className="flex items-center gap-1.5 text-lg font-bold tracking-tight focus:outline-none focus:ring-2 focus:ring-brand-500/40 rounded-lg">
-          <Compass className="h-5 w-5 text-brand-600" aria-hidden="true" />
-          <span className="bg-gradient-to-r from-brand-700 to-brand-400 bg-clip-text text-transparent">
-            Traveltrove
-          </span>
+        <NavLink
+          to="/"
+          aria-label="TravelTrove Home"
+          className="inline-flex items-center rounded-lg py-1 transition-opacity hover:opacity-85 focus:outline-none focus:ring-2 focus:ring-brand-500/40"
+        >
+          <BrandLogo size="md" />
         </NavLink>
 
         <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
@@ -48,7 +48,6 @@ export default function Navbar() {
           {user ? (
             <>
               <NavLink to="/itineraries" className={cls}>Itineraries</NavLink>
-              <NavLink to="/bookings" className={cls}>Bookings</NavLink>
               {user.role === 'admin' && (
                 <NavLink to="/admin" className={cls}>
                   <span className="inline-flex items-center gap-1">

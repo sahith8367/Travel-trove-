@@ -2,24 +2,22 @@ import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  MapPin, Calendar, Package2, Copy, Heart, Share2, Compass,
-  Hotel, UtensilsCrossed, Loader2, ChevronLeft, CheckCircle2,
+  MapPin, Calendar, Copy, Heart, Share2, Compass,
+  Hotel, UtensilsCrossed, Loader2, ChevronLeft, UserPlus, UserCheck,
 } from 'lucide-react';
 import { api } from '../api/axiosInstance.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import StarRating from '../components/StarRating.jsx';
-import BookingModal from '../components/destination/BookingModal.jsx';
 import DestinationOverview from '../components/destination/DestinationOverview.jsx';
 import DestinationReviews from '../components/destination/DestinationReviews.jsx';
 
-const TABS = ['Overview', 'Packages', 'Itineraries', 'Places', 'Reviews'];
+const TABS = ['Overview', 'Itineraries', 'Places', 'Reviews'];
 
 export default function DestinationDetail() {
   const { id } = useParams();
   const { user } = useAuth();
   const qc = useQueryClient();
   const [tab, setTab] = useState('Overview');
-  const [bookingPkg, setBookingPkg] = useState(null);
   const [placeType, setPlaceType] = useState('');
   const [notice, setNotice] = useState('');
   const [loginPrompt, setLoginPrompt] = useState('');
@@ -59,10 +57,32 @@ export default function DestinationDetail() {
   const cloneMutation = useMutation({
     mutationFn: (itinId) => api.post(`/itineraries/${itinId}/clone`).then((r) => r.data),
     onSuccess: () => {
-      setNotice('Itinerary cloned! View it in Itineraries.');
+      qc.invalidateQueries({ queryKey: ['itineraries'] });
+      qc.invalidateQueries({ queryKey: ['reviews', 'can-review', 'destination', id] });
+      setNotice('Itinerary cloned! View it in your Profile or Itineraries. You can now review this guide.');
+      setTimeout(() => setNotice(''), 4000);
+    },
+  });
+
+  const followMutation = useMutation({
+    mutationFn: (itinId) => api.post(`/itineraries/${itinId}/follow`).then((r) => r.data),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['destination', id] });
+      qc.invalidateQueries({ queryKey: ['itineraries'] });
+      qc.invalidateQueries({ queryKey: ['reviews', 'can-review', 'destination', id] });
+      setNotice(res.message || (res.isFollowing ? 'Following itinerary.' : 'Unfollowed itinerary.'));
       setTimeout(() => setNotice(''), 3500);
     },
   });
+
+  const handleFollowItinerary = (itinId) => {
+    if (!user) {
+      setLoginPrompt('Please log in to follow itineraries and review this guide.');
+      return;
+    }
+    setLoginPrompt('');
+    followMutation.mutate(itinId);
+  };
 
   const handleSaveGuide = () => {
     if (!user) {
@@ -111,15 +131,10 @@ export default function DestinationDetail() {
     );
   }
 
-  const packages = destination.packages ?? [];
   const publicItiners = destination.publicItineraries ?? [];
 
   return (
     <div>
-      {bookingPkg && (
-        <BookingModal pkg={bookingPkg} destinationId={id} onClose={() => setBookingPkg(null)} />
-      )}
-
       <Link to="/" className="mb-4 flex items-center gap-1 text-sm font-medium text-brand-600 hover:underline">
         <ChevronLeft className="h-4 w-4" aria-hidden="true" /> All Destinations
       </Link>
@@ -214,68 +229,6 @@ export default function DestinationDetail() {
 
       {tab === 'Overview' && <DestinationOverview destination={destination} />}
 
-      {tab === 'Packages' && (
-        <div className="space-y-4">
-          {packages.length === 0 ? (
-            <div className="empty-state">
-              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-slate-100">
-                <Package2 className="h-7 w-7 text-slate-400" aria-hidden="true" />
-              </div>
-              <p className="font-semibold text-slate-700">No packages available</p>
-              <p className="mt-1 text-sm text-slate-500">Check back soon for travel packages.</p>
-            </div>
-          ) : (
-            packages.map((pkg) => (
-              <div key={pkg._id} className="card overflow-hidden">
-                <div className="flex gap-0">
-                  <div className="w-1 shrink-0 bg-brand-600 rounded-l-2xl" />
-                  <div className="flex flex-1 gap-4 p-5">
-                    <div className="flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <h3 className="font-bold text-slate-900">{pkg.title}</h3>
-                          <p className="mt-0.5 text-xs text-slate-500">
-                            {pkg.durationDays} day{pkg.durationDays !== 1 ? 's' : ''}
-                          </p>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <p className="text-xs text-slate-500">from</p>
-                          <p className="text-xl font-extrabold text-accent-600">₹{pkg.price?.toLocaleString()}</p>
-                        </div>
-                      </div>
-                      {pkg.inclusions?.length > 0 && (
-                        <ul className="mt-3 space-y-1">
-                          {pkg.inclusions.slice(0, 4).map((inc, i) => (
-                            <li key={i} className="flex items-center gap-1.5 text-xs text-slate-600">
-                              <CheckCircle2 className="h-3.5 w-3.5 text-brand-500 shrink-0" aria-hidden="true" /> {inc}
-                            </li>
-                          ))}
-                          {pkg.inclusions.length > 4 && (
-                            <li className="text-xs text-slate-400 pl-5">+{pkg.inclusions.length - 4} more inclusions</li>
-                          )}
-                        </ul>
-                      )}
-                    </div>
-                    {user && (
-                      <div className="flex shrink-0 items-end">
-                        <button onClick={() => setBookingPkg(pkg)} className="btn-primary btn-sm">
-                          Book Now
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
-          {!user && packages.length > 0 && (
-            <p className="text-sm text-slate-500">
-              <Link to="/login" className="font-medium text-brand-600 hover:underline">Sign in</Link> to book a package.
-            </p>
-          )}
-        </div>
-      )}
-
       {tab === 'Itineraries' && (
         <div className="space-y-3">
           {user && (
@@ -296,18 +249,35 @@ export default function DestinationDetail() {
                     {itin.title}
                   </Link>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    by {itin.ownerId?.name} · ♥ {itin.favoritesCount}
+                    by {itin.ownerId?.name} · ♥ {itin.favoritesCount} · {itin.followersCount ?? 0} follower{(itin.followersCount ?? 0) !== 1 ? 's' : ''}
                   </p>
                 </div>
-                {user && (
+                <div className="flex items-center gap-2 shrink-0">
                   <button
-                    onClick={() => cloneMutation.mutate(itin._id)}
-                    disabled={cloneMutation.isPending}
-                    className="btn-secondary btn-sm gap-1.5 shrink-0"
+                    type="button"
+                    onClick={() => handleFollowItinerary(itin._id)}
+                    disabled={followMutation.isPending && followMutation.variables === itin._id}
+                    aria-pressed={Boolean(itin.isFollowing)}
+                    className={`btn-sm gap-1.5 ${
+                      itin.isFollowing
+                        ? 'btn-secondary border-brand-300 bg-brand-50 text-brand-700 hover:bg-brand-100'
+                        : 'btn-primary'
+                    }`}
                   >
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Clone
+                    {itin.isFollowing
+                      ? <><UserCheck className="h-3.5 w-3.5" aria-hidden="true" /> Following</>
+                      : <><UserPlus className="h-3.5 w-3.5" aria-hidden="true" /> Follow</>}
                   </button>
-                )}
+                  {user && (
+                    <button
+                      onClick={() => cloneMutation.mutate(itin._id)}
+                      disabled={cloneMutation.isPending}
+                      className="btn-secondary btn-sm gap-1.5"
+                    >
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Clone
+                    </button>
+                  )}
+                </div>
               </div>
             ))
           )}
@@ -374,7 +344,13 @@ export default function DestinationDetail() {
         </div>
       )}
 
-      {tab === 'Reviews' && <DestinationReviews destinationId={id} destinationName={destination.name} />}
+      {tab === 'Reviews' && (
+        <DestinationReviews
+          destinationId={id}
+          destinationName={destination.name}
+          onGoToItineraries={() => setTab('Itineraries')}
+        />
+      )}
     </div>
   );
 }

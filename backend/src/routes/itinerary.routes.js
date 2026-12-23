@@ -5,10 +5,13 @@ import {
   getAllItineraries,
   getItineraryById,
   getMyItineraries,
+  getMyFollowing,
+  getMyCloned,
   getPublicItinerariesByDestination,
   updateItinerary,
   deleteItinerary,
   cloneItinerary,
+  toggleFollow,
   toggleFavorite,
   getMyFavorites,
 } from '../controllers/itineraryController.js';
@@ -32,7 +35,6 @@ const createRules = [
   body('title').trim().notEmpty().withMessage('Title is required.'),
   body('image').optional({ values: 'falsy' }).custom(isValidImageRef).withMessage('image must be a local /assets/ path or valid http(s) URL.'),
   body('destinationId').optional({ nullable: true }).isMongoId().withMessage('Invalid destinationId.'),
-  body('isPublic').optional().isBoolean().withMessage('isPublic must be a boolean.'),
   body('days').optional().isArray().withMessage('days must be an array.'),
   body('days.*.dayNumber').optional().isInt({ min: 1 }).withMessage('dayNumber must be a positive integer.'),
   body('days.*.activities').optional().isArray().withMessage('activities must be an array.'),
@@ -41,7 +43,6 @@ const createRules = [
 const updateRules = [
   body('title').optional().trim().notEmpty().withMessage('Title cannot be empty.'),
   body('image').optional({ values: 'falsy' }).custom(isValidImageRef).withMessage('image must be a local /assets/ path or valid http(s) URL.'),
-  body('isPublic').optional().isBoolean().withMessage('isPublic must be a boolean.'),
   body('days').optional().isArray().withMessage('days must be an array.'),
   body('days.*.dayNumber').optional().isInt({ min: 1 }).withMessage('dayNumber must be a positive integer.'),
   body('days.*.activities').optional().isArray().withMessage('activities must be an array.'),
@@ -54,12 +55,15 @@ const updateRules = [
 router.post('/', authMiddleware, createRules, createItinerary);
 router.get('/all', authMiddleware, adminMiddleware, getAllItineraries);
 router.get('/mine', authMiddleware, getMyItineraries);
+router.get('/following', authMiddleware, getMyFollowing);
+router.get('/cloned', authMiddleware, getMyCloned);
 router.get('/favorites', authMiddleware, getMyFavorites);
-router.get('/destination/:destinationId', getPublicItinerariesByDestination);
+router.get('/destination/:destinationId', optionalAuth, getPublicItinerariesByDestination);
 router.get('/:id', optionalAuth, getItineraryById);
 router.put('/:id', authMiddleware, updateRules, updateItinerary);
 router.delete('/:id', authMiddleware, deleteItinerary);
 router.post('/:id/clone', authMiddleware, cloneItinerary);
+router.post('/:id/follow', authMiddleware, toggleFollow);
 router.post('/:id/favorite', authMiddleware, toggleFavorite);
 
 export default router;

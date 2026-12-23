@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { api } from '../api/axiosInstance.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { Heart, Copy, Edit2, ChevronLeft, Globe, Lock, Loader2, Clock, MapPin, Share2, Calendar } from 'lucide-react';
+import { Heart, Copy, Edit2, ChevronLeft, Loader2, Clock, MapPin, Share2, Calendar, UserPlus, UserCheck } from 'lucide-react';
 import StarRating from '../components/StarRating.jsx';
 
 export default function ItineraryView() {
@@ -39,7 +39,8 @@ export default function ItineraryView() {
   const cloneMutation = useMutation({
     mutationFn: () => api.post(`/itineraries/${id}/clone`).then((r) => r.data),
     onSuccess: (d) => {
-      qc.invalidateQueries({ queryKey: ['itineraries', 'mine'] });
+      qc.invalidateQueries({ queryKey: ['itineraries'] });
+      qc.invalidateQueries({ queryKey: ['reviews', 'can-review'] });
       navigate(`/itineraries/${d.data._id}/edit`);
     },
   });
@@ -62,6 +63,18 @@ export default function ItineraryView() {
     },
   });
 
+  const followMutation = useMutation({
+    mutationFn: () => api.post(`/itineraries/${id}/follow`).then((r) => r.data),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['itinerary', id] });
+      qc.invalidateQueries({ queryKey: ['itineraries'] });
+      qc.invalidateQueries({ queryKey: ['destination'] });
+      qc.invalidateQueries({ queryKey: ['reviews', 'can-review'] });
+      setNotice(res.message || (res.isFollowing ? 'Following itinerary.' : 'Unfollowed itinerary.'));
+      setTimeout(() => setNotice(''), 3500);
+    },
+  });
+
   const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm({
     defaultValues: { rating: 5, text: '', location: '', activity: '' },
   });
@@ -81,6 +94,15 @@ export default function ItineraryView() {
     }
     setLoginPrompt('');
     favMutation.mutate();
+  };
+
+  const handleFollow = () => {
+    if (!user) {
+      setLoginPrompt('Please log in to follow itineraries and review destination guides.');
+      return;
+    }
+    setLoginPrompt('');
+    followMutation.mutate();
   };
 
   const handleShare = async () => {
@@ -108,15 +130,10 @@ export default function ItineraryView() {
   }
 
   if (error) {
-    const status = error.response?.status;
     return (
       <div className="card border-rose-200 bg-rose-50 p-10 text-center" role="alert">
-        <p className="font-bold text-rose-700 text-lg">
-          {status === 403 ? 'This itinerary is private.' : 'Itinerary not found.'}
-        </p>
-        <p className="mt-1 text-sm text-rose-600">
-          {status === 403 ? 'The owner has not made this public.' : 'It may have been deleted.'}
-        </p>
+        <p className="font-bold text-rose-700 text-lg">Itinerary not found.</p>
+        <p className="mt-1 text-sm text-rose-600">It may have been deleted.</p>
         <Link to="/" className="mt-4 inline-block text-sm font-medium text-brand-600 hover:underline">← Back to Guides</Link>
       </div>
     );
@@ -125,7 +142,7 @@ export default function ItineraryView() {
   const itin    = data;
   const ownerId = itin.ownerId?._id ?? itin.ownerId;
   const isOwner = user && (ownerId === user._id || user.role === 'admin');
-  const canClone = ownerId !== user?._id && itin.isPublic;
+  const canClone = ownerId !== user?._id;
   const coverImage = itin.image || itin.destinationId?.images?.[0] || '';
 
   return (
@@ -161,14 +178,11 @@ export default function ItineraryView() {
           <div>
             <h1 className="page-heading">{itin.title}</h1>
             <div className="mt-2.5 flex items-center gap-3 flex-wrap">
-              <span className={itin.isPublic ? 'badge-success' : 'badge-muted'}>
-                {itin.isPublic
-                  ? <><Globe className="h-3 w-3" aria-hidden="true" /> Public</>
-                  : <><Lock className="h-3 w-3" aria-hidden="true" /> Private</>
-                }
-              </span>
               <span className="flex items-center gap-1 text-xs text-slate-500">
                 <Heart className="h-3 w-3" aria-hidden="true" /> {itin.favoritesCount} favorites
+              </span>
+              <span className="flex items-center gap-1 text-xs text-slate-500">
+                <UserCheck className="h-3 w-3" aria-hidden="true" /> {itin.followersCount ?? 0} follower{(itin.followersCount ?? 0) !== 1 ? 's' : ''}
               </span>
               <span className="text-xs text-slate-500">
                 {itin.days?.length} day{itin.days?.length !== 1 ? 's' : ''}
@@ -187,6 +201,21 @@ export default function ItineraryView() {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={handleFollow}
+              disabled={followMutation.isPending}
+              aria-pressed={Boolean(itin.isFollowing)}
+              className={`btn-sm gap-1.5 ${
+                itin.isFollowing
+                  ? 'btn-secondary border-brand-300 bg-brand-50 text-brand-700 hover:bg-brand-100'
+                  : 'btn-primary'
+              }`}
+            >
+              {itin.isFollowing
+                ? <><UserCheck className="h-3.5 w-3.5" aria-hidden="true" /> Following</>
+                : <><UserPlus className="h-3.5 w-3.5" aria-hidden="true" /> Follow</>}
+            </button>
             <button
               onClick={handleFavorite}
               disabled={favMutation.isPending}

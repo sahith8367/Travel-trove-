@@ -7,7 +7,7 @@ const reviewSchema = new Schema(
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     targetType: {
       type: String,
-      enum: ['destination', 'package', 'itinerary', 'hotel', 'restaurant'],
+      enum: ['destination', 'itinerary', 'hotel', 'restaurant'],
       required: true,
     },
     targetId: { type: Schema.Types.ObjectId, required: true },

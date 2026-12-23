@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api } from '../api/axiosInstance.js';
-import { Plus, Edit2, Trash2, Eye, Heart, Globe, Lock, Loader2, Map, MapPin } from 'lucide-react';
+import { Plus, Edit2, Trash2, Eye, Heart, Loader2, Map, MapPin, UserPlus, UserCheck } from 'lucide-react';
 
 const TABS = ['Mine', 'Favourites', 'Favourite Guides'];
 
-function ItinCard({ itin, onDelete, isDeleting, showDelete = true }) {
+function ItinCard({ itin, onDelete, isDeleting, onToggleFollow, isFollowingPending, showDelete = true }) {
   const thumb = itin.image || itin.destinationId?.images?.[0] || '';
   return (
     <div className="card-hover flex flex-col sm:flex-row sm:items-center gap-4 p-4 sm:p-5">
@@ -25,22 +25,32 @@ function ItinCard({ itin, onDelete, isDeleting, showDelete = true }) {
           <Link to={`/itineraries/${itin._id}`} className="font-semibold text-slate-900 hover:text-brand-700 transition-colors truncate">
             {itin.title}
           </Link>
-          <span className={itin.isPublic ? 'badge-success' : 'badge-muted'}>
-            {itin.isPublic
-              ? <><Globe className="h-3 w-3" aria-hidden="true" /> Public</>
-              : <><Lock className="h-3 w-3" aria-hidden="true" /> Private</>
-            }
-          </span>
         </div>
         {itin.destinationId?.name && (
           <p className="mt-0.5 text-xs text-slate-500">{itin.destinationId.name}</p>
         )}
         <p className="mt-1.5 flex items-center gap-3 text-xs text-slate-400">
           <span className="flex items-center gap-1"><Heart className="h-3 w-3" aria-hidden="true" /> {itin.favoritesCount}</span>
+          <span className="flex items-center gap-1"><UserCheck className="h-3 w-3" aria-hidden="true" /> {itin.followersCount ?? 0}</span>
           <span>{itin.days?.length ?? 0} day{itin.days?.length !== 1 ? 's' : ''}</span>
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
+        <button
+          type="button"
+          onClick={() => onToggleFollow(itin._id)}
+          disabled={isFollowingPending}
+          aria-pressed={Boolean(itin.isFollowing)}
+          className={`btn-sm gap-1 ${
+            itin.isFollowing
+              ? 'btn-secondary border-brand-300 bg-brand-50 text-brand-700 hover:bg-brand-100'
+              : 'btn-primary'
+          }`}
+        >
+          {itin.isFollowing
+            ? <><UserCheck className="h-3.5 w-3.5" aria-hidden="true" /> Following</>
+            : <><UserPlus className="h-3.5 w-3.5" aria-hidden="true" /> Follow</>}
+        </button>
         <Link
           to={`/itineraries/${itin._id}`}
           className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 hover:text-slate-700 transition-colors"
@@ -99,7 +109,19 @@ export default function MyItineraries() {
 
   const deleteMutation = useMutation({
     mutationFn: (id) => api.delete(`/itineraries/${id}`),
-    onSuccess:  () => qc.invalidateQueries({ queryKey: ['itineraries', 'mine'] }),
+    onSuccess:  () => {
+      qc.invalidateQueries({ queryKey: ['itineraries'] });
+      qc.invalidateQueries({ queryKey: ['reviews', 'can-review'] });
+    },
+  });
+
+  const followMutation = useMutation({
+    mutationFn: (id) => api.post(`/itineraries/${id}/follow`).then((r) => r.data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['itineraries'] });
+      qc.invalidateQueries({ queryKey: ['destination'] });
+      qc.invalidateQueries({ queryKey: ['reviews', 'can-review'] });
+    },
   });
 
   const removeGuideFavMutation = useMutation({
@@ -201,6 +223,8 @@ export default function MyItineraries() {
               showDelete={tab === 'Mine'}
               onDelete={handleDelete}
               isDeleting={deleteMutation.isPending && deleteMutation.variables === itin._id}
+              onToggleFollow={(itinId) => followMutation.mutate(itinId)}
+              isFollowingPending={followMutation.isPending && followMutation.variables === itin._id}
             />
           ))}
         </div>

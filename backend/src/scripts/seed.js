@@ -1,7 +1,6 @@
 import mongoose from 'mongoose';
 import connectDB from '../config/db.js';
 import Destination from '../models/Destination.js';
-import Package from '../models/Package.js';
 import Place from '../models/Place.js';
 
 // Maps keywords to local downloaded assets stored in frontend/public/assets/images/.
@@ -186,255 +185,6 @@ const destinations = [
   },
 ];
 
-// ── Package configs ─────────────────────────────────────────────────────────
-// Two curated packages per destination with destination-specific details.
-const PKG_CONFIGS = {
-  Bali: [
-    {
-      title: 'Bali Temple & Rice Terrace Tour — 5 Days',
-      description: 'Explore Ubud\'s iconic Tegallalang rice terraces, sacred Tanah Lot temple, and attend a traditional Kecak fire dance.',
-      price: 22000,
-      durationDays: 5,
-      inclusions: ['Hotel (4-star, Ubud)', 'Daily breakfast', 'Airport transfers', 'Tegallalang terrace tour', 'Tanah Lot sunset visit', 'Kecak dance show'],
-      images: [FLK('bali', 'temple'), FLK('bali', 'rice')],
-    },
-    {
-      title: 'Bali Luxury Villa Retreat — 8 Days',
-      description: 'Stay in a private infinity pool villa, enjoy Balinese spa treatments, a cooking class, and sunset snorkelling.',
-      price: 68000,
-      durationDays: 8,
-      inclusions: ['Private pool villa (5-star)', 'All meals', 'Private driver', '2 spa sessions', 'Cooking class', 'Sunset snorkelling trip'],
-      images: [FLK('bali', 'villa'), FLK('bali', 'spa')],
-    },
-  ],
-  Rajasthan: [
-    {
-      title: 'Rajasthan Heritage Circuit — 6 Days',
-      description: 'Journey through Jaipur\'s Amber Fort, Jodhpur\'s Mehrangarh, and the blue city streets, with a camel safari in the Thar Desert.',
-      price: 28000,
-      durationDays: 6,
-      inclusions: ['Hotel (4-star haveli)', 'Daily breakfast', 'AC sleeper train Jaipur–Jodhpur', 'Fort entry tickets', 'Camel safari', 'Folk dance evening'],
-      images: [FLK('rajasthan', 'fort'), FLK('rajasthan', 'camel')],
-    },
-    {
-      title: 'Royal Rajasthan — 10 Days',
-      description: 'The grand tour: Jaipur, Pushkar, Jodhpur, Jaisalmer, and the Lake City of Udaipur in heritage palace hotels.',
-      price: 85000,
-      durationDays: 10,
-      inclusions: ['Palace hotels throughout', 'All meals', 'Private AC vehicle', 'Jaisalmer desert camp', 'Udaipur boat ride', 'Guided tours all cities'],
-      images: [FLK('rajasthan', 'palace'), FLK('udaipur', 'lake')],
-    },
-  ],
-  Santorini: [
-    {
-      title: 'Santorini Romance Escape — 5 Days',
-      description: 'Explore Oia\'s iconic sunset, take a volcanic caldera boat tour, and indulge in a cliffside wine-tasting experience.',
-      price: 55000,
-      durationDays: 5,
-      inclusions: ['Cliffside hotel (4-star)', 'Daily breakfast', 'Ferry transfers', 'Caldera boat tour', 'Wine tasting', 'Sunset dinner'],
-      images: [FLK('santorini', 'oia'), FLK('santorini', 'caldera')],
-    },
-    {
-      title: 'Santorini Luxury Suite — 8 Days',
-      description: 'Private cave suite with plunge pool, helicopter island tour, private yacht day, and curated Aegean dining.',
-      price: 150000,
-      durationDays: 8,
-      inclusions: ['Cave suite with plunge pool', 'All meals (Michelin-starred dinners)', 'Private yacht day', 'Helicopter island tour', 'Airport transfers'],
-      images: [FLK('santorini', 'luxury'), FLK('santorini', 'yacht')],
-    },
-  ],
-  Paris: [
-    {
-      title: 'Paris City Highlights — 5 Days',
-      description: 'The Eiffel Tower, Louvre, Versailles day-trip, Montmartre, and a Seine river cruise.',
-      price: 60000,
-      durationDays: 5,
-      inclusions: ['Hotel (4-star, central Paris)', 'Daily breakfast', 'Airport transfers', 'Eiffel Tower tickets', 'Louvre skip-the-line', 'Versailles day trip', 'Seine cruise'],
-      images: [FLK('paris', 'eiffel'), FLK('paris', 'louvre')],
-    },
-    {
-      title: 'Paris Luxury Experience — 8 Days',
-      description: 'Private Paris with a personal guide, boutique Marais hotel, champagne tasting in Champagne, and haute cuisine dinners.',
-      price: 180000,
-      durationDays: 8,
-      inclusions: ['Boutique hotel (5-star)', 'Daily breakfast + 3 gourmet dinners', 'Private guide', 'Champagne day trip', 'Cooking class with a chef', 'Airport transfers'],
-      images: [FLK('paris', 'champagne'), FLK('paris', 'cuisine')],
-    },
-  ],
-  Tokyo: [
-    {
-      title: 'Tokyo Essentials — 6 Days',
-      description: 'Shibuya Crossing, Senso-ji in Asakusa, teamLab Planets digital art, a day trip to Nikko, and a sushi-making class.',
-      price: 50000,
-      durationDays: 6,
-      inclusions: ['Hotel (4-star, Shinjuku)', 'Daily breakfast', 'IC card (transport)', 'teamLab Planets ticket', 'Nikko day trip', 'Sushi class'],
-      images: [FLK('tokyo', 'shibuya'), FLK('tokyo', 'asakusa')],
-    },
-    {
-      title: 'Japan Multi-City — 10 Days',
-      description: 'Tokyo, a bullet-train ride to Kyoto, and an overnight in Osaka — the classic Japan route.',
-      price: 110000,
-      durationDays: 10,
-      inclusions: ['Hotels (4-star throughout)', 'Daily breakfast', 'JR Pass (7-day)', 'Kyoto temple visits', 'Osaka food tour', 'Airport transfers'],
-      images: [FLK('kyoto', 'japan'), FLK('osaka', 'japan')],
-    },
-  ],
-  Dubai: [
-    {
-      title: 'Dubai City Thrills — 5 Days',
-      description: 'Burj Khalifa observation deck, Dubai Mall, desert dune bashing, Old Dubai souks, and a dhow cruise.',
-      price: 65000,
-      durationDays: 5,
-      inclusions: ['Hotel (4-star, Downtown)', 'Daily breakfast', 'Burj Khalifa top ticket', 'Desert safari with BBQ dinner', 'Dhow cruise', 'Airport transfers'],
-      images: [FLK('dubai', 'burj'), FLK('dubai', 'desert')],
-    },
-    {
-      title: 'Dubai Ultra Luxury — 7 Days',
-      description: 'Burj Al Arab stay, private yacht charter, helicopter city tour, and a Michelin-starred dining experience.',
-      price: 350000,
-      durationDays: 7,
-      inclusions: ['Burj Al Arab / Atlantis suite', 'All meals', 'Private yacht (half day)', 'Helicopter tour', 'Private desert camp', 'Chauffeur throughout'],
-      images: [FLK('dubai', 'luxury'), FLK('dubai', 'yacht')],
-    },
-  ],
-  Bangkok: [
-    {
-      title: 'Bangkok & Temples — 4 Days',
-      description: 'Grand Palace, Wat Pho, floating markets, Chatuchak Weekend Market, and an evening Chao Phraya river dinner cruise.',
-      price: 18000,
-      durationDays: 4,
-      inclusions: ['Hotel (4-star, Sukhumvit)', 'Daily breakfast', 'Airport transfers', 'Grand Palace & Wat Pho tickets', 'Floating market tour', 'River cruise dinner'],
-      images: [FLK('bangkok', 'palace'), FLK('bangkok', 'temple')],
-    },
-    {
-      title: 'Thailand Island Hopper — 9 Days',
-      description: 'Bangkok city days followed by a ferry south to Koh Samui or Phuket for beaches, island-hopping, and Thai cooking.',
-      price: 55000,
-      durationDays: 9,
-      inclusions: ['Hotels (4-star throughout)', 'Daily breakfast', 'Bangkok–Koh Samui flights', 'Island day trip', 'Thai cooking class', 'Airport transfers'],
-      images: [FLK('thailand', 'beach'), FLK('kohsamui', 'island')],
-    },
-  ],
-  Rome: [
-    {
-      title: 'Rome in a Week — 7 Days',
-      description: 'The Colosseum, Forum, Vatican Museums, Sistine Chapel, Trastevere, and a day trip to Pompeii.',
-      price: 55000,
-      durationDays: 7,
-      inclusions: ['Hotel (4-star, centro storico)', 'Daily breakfast', 'Colosseum skip-the-line', 'Vatican skip-the-line', 'Pompeii day trip', 'Airport transfers'],
-      images: [FLK('rome', 'colosseum'), FLK('rome', 'vatican')],
-    },
-    {
-      title: 'Italy Grand Tour — 12 Days',
-      description: 'Rome, Florence, and Venice — Italy\'s unmissable trinity by high-speed rail with expert local guides.',
-      price: 130000,
-      durationDays: 12,
-      inclusions: ['Hotels (4-star throughout)', 'Daily breakfast', 'High-speed train passes', 'Guided city tours', 'Uffizi Gallery tickets', 'Venice gondola ride'],
-      images: [FLK('florence', 'italy'), FLK('venice', 'italy')],
-    },
-  ],
-  Maldives: [
-    {
-      title: 'Maldives Beach Escape — 5 Days',
-      description: 'Water villa stay, house reef snorkelling, sunset dolphin cruise, and a private beach barbecue.',
-      price: 95000,
-      durationDays: 5,
-      inclusions: ['Overwater water villa (4-star)', 'All meals (full board)', 'Speedboat transfers', 'Snorkelling gear', 'Dolphin cruise', 'Private beach BBQ'],
-      images: [FLK('maldives', 'villa'), FLK('maldives', 'snorkel')],
-    },
-    {
-      title: 'Maldives Luxury Overwater — 7 Days',
-      description: 'Sunrise-facing overwater suite with glass floor, private butler, scuba diving, and a couples spa retreat.',
-      price: 250000,
-      durationDays: 7,
-      inclusions: ['Sunrise overwater suite (5-star resort)', 'All-inclusive', 'Seaplane transfers', '4 scuba dives', 'Couples spa package', 'Private sunset fishing'],
-      images: [FLK('maldives', 'scuba'), FLK('maldives', 'sunset')],
-    },
-  ],
-  'Swiss Alps': [
-    {
-      title: 'Swiss Alps Winter Ski — 6 Days',
-      description: 'Ski Zermatt with views of the Matterhorn, take the Jungfraujoch "Top of Europe" train, and enjoy fondue evenings.',
-      price: 120000,
-      durationDays: 6,
-      inclusions: ['Chalet hotel (4-star)', 'Daily breakfast & dinner', 'Swiss Travel Pass', 'Jungfraujoch rail ticket', 'Ski lift pass (3 days)', 'Airport transfers'],
-      images: [FLK('zermatt', 'ski'), FLK('matterhorn', 'snow')],
-    },
-    {
-      title: 'Swiss Grand Rail Tour — 9 Days',
-      description: 'The Glacier Express from Zermatt to St. Moritz, Rhine Falls, Lake Geneva, and Interlaken — the ultimate Swiss scenic rail journey.',
-      price: 185000,
-      durationDays: 9,
-      inclusions: ['Hotels (4-star throughout)', 'Daily breakfast', 'Swiss Travel Pass (8-day)', 'Glacier Express 1st class', 'Rhine Falls visit', 'Geneva city tour'],
-      images: [FLK('switzerland', 'train'), FLK('interlaken', 'lake')],
-    },
-  ],
-  'New York': [
-    {
-      title: 'New York City Classic — 5 Days',
-      description: 'Empire State Building, Central Park, Times Square, Brooklyn Bridge walk, and a Broadway show.',
-      price: 80000,
-      durationDays: 5,
-      inclusions: ['Hotel (4-star, Midtown)', 'Daily breakfast', 'Airport transfers (JFK/EWR)', 'Empire State tickets', 'Broadway show ticket', 'NYC 5-borough pass'],
-      images: [FLK('newyork', 'manhattan'), FLK('newyork', 'broadway')],
-    },
-    {
-      title: 'NYC & Niagara Falls — 8 Days',
-      description: 'Best of New York City plus a day trip to majestic Niagara Falls and a Hudson Valley scenic drive.',
-      price: 140000,
-      durationDays: 8,
-      inclusions: ['Hotels (4-star)', 'Daily breakfast', 'Airport transfers', 'Niagara day trip', 'Statue of Liberty ferry', 'Manhattan helicopter tour'],
-      images: [FLK('niagara', 'falls'), FLK('newyork', 'helicopter')],
-    },
-  ],
-  Singapore: [
-    {
-      title: 'Singapore Highlights — 4 Days',
-      description: 'Gardens by the Bay, Marina Bay Sands SkyPark, Sentosa Island, and Singapore\'s legendary hawker centres.',
-      price: 45000,
-      durationDays: 4,
-      inclusions: ['Hotel (4-star, Marina Bay)', 'Daily breakfast', 'Airport transfers', 'Gardens by the Bay tickets', 'SkyPark observation deck', 'Sentosa day pass'],
-      images: [FLK('singapore', 'gardens'), FLK('singapore', 'marina')],
-    },
-    {
-      title: 'Singapore & Bali Combo — 9 Days',
-      description: '4 nights in Singapore followed by 5 nights in Bali — two of Southeast Asia\'s finest destinations in one trip.',
-      price: 90000,
-      durationDays: 9,
-      inclusions: ['Hotels (4-star throughout)', 'Daily breakfast', 'Singapore–Bali flights', 'City tours both destinations', 'Bali temple & rice terrace visit', 'All airport transfers'],
-      images: [FLK('singapore', 'city'), FLK('bali', 'beach')],
-    },
-  ],
-};
-
-const buildPackages = (destId, destName) => {
-  const configs = PKG_CONFIGS[destName];
-  if (configs) {
-    return configs.map((c) => ({ destinationId: destId, ...c }));
-  }
-  // Fallback (shouldn't reach here with the 12 destinations above)
-  return [
-    {
-      destinationId: destId,
-      title: `${destName} Explorer — 5 Days`,
-      description: `A curated 5-day itinerary covering the best highlights of ${destName}.`,
-      price: 25000,
-      durationDays: 5,
-      inclusions: ['Hotel (4-star)', 'Daily breakfast', 'Airport transfers', 'Guided city tour'],
-      images: [FLK(destName.toLowerCase())],
-    },
-    {
-      destinationId: destId,
-      title: `${destName} Luxury Escape — 8 Days`,
-      description: `Premium 8-day package with hand-picked luxury stays and private transfers in ${destName}.`,
-      price: 75000,
-      durationDays: 8,
-      inclusions: ['Hotel (5-star)', 'All meals', 'Private transfers', 'Spa session', 'Sunset cruise'],
-      images: [FLK(destName.toLowerCase(), 'luxury')],
-    },
-  ];
-};
-
 // ── Places (hotels + restaurants) ──────────────────────────────────────────
 const PLACES_BY_DEST = {
   Bali: [
@@ -562,15 +312,12 @@ const seed = async () => {
 
   if (FRESH) {
     await Destination.deleteMany({});
-    await Package.deleteMany({});
     await Place.deleteMany({});
-    console.log('--fresh: cleared all destinations, packages, and places.');
+    console.log('--fresh: cleared all destinations and places.');
   } else {
     // Idempotent: delete only the documents we are about to (re)insert.
     const destNames = destinations.map((d) => d.name);
     await Destination.deleteMany({ name: { $in: destNames } });
-    const pkgTitles = Object.values(PKG_CONFIGS).flatMap((ps) => ps.map((p) => p.title));
-    await Package.deleteMany({ title: { $in: pkgTitles } });
     const placeNames = Object.values(PLACES_BY_DEST).flatMap((arr) => arr.map((p) => p.name));
     await Place.deleteMany({ name: { $in: placeNames } });
   }
@@ -578,18 +325,13 @@ const seed = async () => {
   const insertedDests = await Destination.insertMany(destinations);
   console.log(`Inserted ${insertedDests.length} destinations.`);
 
-  const packageDocs = insertedDests.flatMap((d) => buildPackages(d._id, d.name));
-  const insertedPkgs = await Package.insertMany(packageDocs);
-  console.log(`Inserted ${insertedPkgs.length} packages.`);
-
   const placeDocs = insertedDests.flatMap((d) => buildPlaces(d._id, d.name));
   const insertedPlaces = await Place.insertMany(placeDocs);
   console.log(`Inserted ${insertedPlaces.length} places.`);
 
   // Summary
-  const [destCount, pkgCount, placeCount, hotelCount, restaurantCount] = await Promise.all([
+  const [destCount, placeCount, hotelCount, restaurantCount] = await Promise.all([
     Destination.countDocuments(),
-    Package.countDocuments(),
     Place.countDocuments(),
     Place.countDocuments({ type: 'hotel' }),
     Place.countDocuments({ type: 'restaurant' }),
@@ -597,7 +339,6 @@ const seed = async () => {
 
   console.log('\n--- Collection counts ---');
   console.log(`destinations : ${destCount}`);
-  console.log(`packages     : ${pkgCount}`);
   console.log(`places       : ${placeCount}  (${hotelCount} hotels, ${restaurantCount} restaurants)`);
 
   // Spot-check a couple of image URLs

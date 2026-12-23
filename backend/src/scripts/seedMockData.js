@@ -3,14 +3,11 @@ import bcrypt from 'bcryptjs';
 import connectDB from '../config/db.js';
 import User from '../models/User.js';
 import Destination from '../models/Destination.js';
-import Package from '../models/Package.js';
 import Place from '../models/Place.js';
 import Itinerary from '../models/Itinerary.js';
 import Favorite from '../models/Favorite.js';
 import FavoriteGuide from '../models/FavoriteGuide.js';
 import Review from '../models/Review.js';
-import Booking from '../models/Booking.js';
-import Payment from '../models/Payment.js';
 import ChatRoom from '../models/ChatRoom.js';
 import Message from '../models/Message.js';
 
@@ -352,19 +349,19 @@ const DESTINATIONS = [
 
 // ── 2) Users (demo account + 11 diverse travelers) ─────────────────────────
 const USERS_SEED = [
-  { name: 'Demo Traveler',  email: 'demo@traveltrove.com',       phone: '+919800000001', role: 'user',  preferences: { budget: 'moderate', tripType: 'couple', interests: ['culture', 'food', 'scenic', 'beach'] } },
-  { name: 'Admin Manager',  email: 'admin@traveltrove.com',      phone: '+919800000099', role: 'admin', preferences: { budget: 'luxury',   tripType: 'solo',   interests: ['adventure', 'heritage', 'culture'] } },
-  { name: 'Aarav Sharma',   email: 'aarav@traveltrove.com',      phone: '+919800000002', role: 'user',  preferences: { budget: 'luxury',   tripType: 'family', interests: ['heritage', 'luxury', 'food'] } },
-  { name: 'Meera Nair',     email: 'meera@traveltrove.com',      phone: '+919800000003', role: 'user',  preferences: { budget: 'budget',   tripType: 'solo',   interests: ['nature', 'spiritual', 'photography'] } },
-  { name: 'Rohan Verma',    email: 'rohan@traveltrove.com',      phone: '+919800000004', role: 'user',  preferences: { budget: 'moderate', tripType: 'friends',interests: ['adventure', 'nightlife', 'beach'] } },
-  { name: 'Ananya Gupta',   email: 'ananya@traveltrove.com',     phone: '+919800000005', role: 'user',  preferences: { budget: 'luxury',   tripType: 'couple', interests: ['romantic', 'art', 'architecture'] } },
-  { name: 'Kabir Mehta',    email: 'kabir@traveltrove.com',      phone: '+919800000006', role: 'user',  preferences: { budget: 'budget',   tripType: 'solo',   interests: ['hiking', 'adventure', 'scenic'] } },
-  { name: 'Priya Iyer',     email: 'priya@traveltrove.com',      phone: '+919800000007', role: 'user',  preferences: { budget: 'moderate', tripType: 'family', interests: ['culture', 'temple', 'food'] } },
-  { name: 'Vikram Singh',   email: 'vikram@traveltrove.com',     phone: '+919800000008', role: 'user',  preferences: { budget: 'luxury',   tripType: 'friends',interests: ['modern', 'shopping', 'nightlife'] } },
-  { name: 'Sophia Chen',    email: 'sophia@traveltrove.com',     phone: '+919800000009', role: 'user',  preferences: { budget: 'moderate', tripType: 'couple', interests: ['food', 'urban', 'art'] } },
-  { name: 'Liam O’Connor',  email: 'liam@traveltrove.com',       phone: '+919800000010', role: 'user',  preferences: { budget: 'moderate', tripType: 'friends',interests: ['adventure', 'skiing', 'nature'] } },
-  { name: 'Diya Kulkarni',  email: 'diya@traveltrove.com',       phone: '+919800000011', role: 'user',  preferences: { budget: 'budget',   tripType: 'solo',   interests: ['beach', 'relaxation', 'culture'] } },
-  { name: 'Arjun Malhotra', email: 'arjun@traveltrove.com',      phone: '+919800000012', role: 'user',  preferences: { budget: 'luxury',   tripType: 'couple', interests: ['diving', 'luxury', 'romantic'] } },
+  { name: 'Demo Traveler',  email: 'demo@traveltrove.com',       phone: '+919800000001', role: 'user',  preferences: { tripType: 'couple' } },
+  { name: 'Admin Manager',  email: 'admin@traveltrove.com',      phone: '+919800000099', role: 'admin', preferences: { tripType: 'solo' } },
+  { name: 'Aarav Sharma',   email: 'aarav@traveltrove.com',      phone: '+919800000002', role: 'user',  preferences: { tripType: 'family' } },
+  { name: 'Meera Nair',     email: 'meera@traveltrove.com',      phone: '+919800000003', role: 'user',  preferences: { tripType: 'solo' } },
+  { name: 'Rohan Verma',    email: 'rohan@traveltrove.com',      phone: '+919800000004', role: 'user',  preferences: { tripType: 'friends' } },
+  { name: 'Ananya Gupta',   email: 'ananya@traveltrove.com',     phone: '+919800000005', role: 'user',  preferences: { tripType: 'couple' } },
+  { name: 'Kabir Mehta',    email: 'kabir@traveltrove.com',      phone: '+919800000006', role: 'user',  preferences: { tripType: 'solo' } },
+  { name: 'Priya Iyer',     email: 'priya@traveltrove.com',      phone: '+919800000007', role: 'user',  preferences: { tripType: 'family' } },
+  { name: 'Vikram Singh',   email: 'vikram@traveltrove.com',     phone: '+919800000008', role: 'user',  preferences: { tripType: 'friends' } },
+  { name: 'Sophia Chen',    email: 'sophia@traveltrove.com',     phone: '+919800000009', role: 'user',  preferences: { tripType: 'couple' } },
+  { name: 'Liam O’Connor',  email: 'liam@traveltrove.com',       phone: '+919800000010', role: 'user',  preferences: { tripType: 'friends' } },
+  { name: 'Diya Kulkarni',  email: 'diya@traveltrove.com',       phone: '+919800000011', role: 'user',  preferences: { tripType: 'solo' } },
+  { name: 'Arjun Malhotra', email: 'arjun@traveltrove.com',      phone: '+919800000012', role: 'user',  preferences: { tripType: 'couple' } },
 ];
 
 // ── 3) Helpers for rich generated data ─────────────────────────────────────
@@ -420,14 +417,11 @@ const run = async () => {
   await Promise.all([
     Message.deleteMany({}),
     ChatRoom.deleteMany({}),
-    Payment.deleteMany({}),
-    Booking.deleteMany({}),
     Review.deleteMany({}),
     Favorite.deleteMany({}),
     FavoriteGuide.deleteMany({}),
     Itinerary.deleteMany({}),
     Place.deleteMany({}),
-    Package.deleteMany({}),
     Destination.deleteMany({}),
     User.deleteMany({}),
   ]);
@@ -446,7 +440,6 @@ const run = async () => {
     USERS_SEED.map((u) => ({
       ...u,
       passwordHash: u.role === 'admin' ? adminHash : demoHash,
-      socialOptIn: true,
     }))
   );
   const demoUser = users[0];
@@ -472,49 +465,7 @@ const run = async () => {
   const destinations = await Destination.insertMany(enrichedDestinations);
   console.log(`Inserted ${destinations.length} destinations.`);
 
-  // 3) Packages (2–3 per destination -> 75 packages)
-  const packageDocs = [];
-  destinations.forEach((d, idx) => {
-    const base = d.avgBudgetPerDay;
-    packageDocs.push(
-      {
-        destinationId: d._id,
-        title: `${d.name} Essentials — 4 Days`,
-        description: `Curated 4-day getaway covering ${d.name}’s iconic landmarks, neighborhood flavors, and seamless airport transfers.`,
-        price: roundTo100(base * 4.5),
-        durationDays: 4,
-        inclusions: ['4-star central hotel', 'Daily breakfast', 'Airport transfers', 'Guided highlights tour', '24×7 concierge support'],
-        images: d.images,
-        createdBy: users[idx % users.length]._id,
-      },
-      {
-        destinationId: d._id,
-        title: `${d.name} Signature Discovery — 6 Days`,
-        description: `Deeper 6-day exploration of ${d.name} featuring private excursions, cultural workshops, and hand-picked dining experiences.`,
-        price: roundTo100(base * 7.2),
-        durationDays: 6,
-        inclusions: ['Boutique 4-star stay', 'Breakfast & 3 curated dinners', 'Private local guide', 'Skip-the-line tickets', 'Day excursion included', 'Airport transfers'],
-        images: d.images,
-        createdBy: users[(idx + 1) % users.length]._id,
-      }
-    );
-    if (idx % 2 === 0) {
-      packageDocs.push({
-        destinationId: d._id,
-        title: `${d.name} Luxury Escape — 8 Days`,
-        description: `Unwind in 5-star comfort with private chauffeur service, spa treatments, sunset cruises, and fine-dining reservations in ${d.name}.`,
-        price: roundTo100(base * 13.5),
-        durationDays: 8,
-        inclusions: ['5-star luxury suite', 'All breakfasts & gourmet dinners', 'Private chauffeur', '2 signature spa sessions', 'Private sunset charter', 'VIP airport fast-track'],
-        images: d.images,
-        createdBy: users[(idx + 2) % users.length]._id,
-      });
-    }
-  });
-  const packages = await Package.insertMany(packageDocs);
-  console.log(`Inserted ${packages.length} packages.`);
-
-  // 4) Places (9 per destination: 3 hotels + 3 restaurants + 3 activities -> 270 places)
+  // 3) Places (9 per destination: 3 hotels + 3 restaurants + 3 activities -> 270 places)
   const placeDocs = [];
   destinations.forEach((d, idx) => {
     for (let h = 0; h < 3; h++) {
@@ -587,7 +538,6 @@ const run = async () => {
         destinationId: d._id,
         title: `${d.name} Perfect 3-Day First-Timer Guide`,
         image: d.images[0] || '',
-        isPublic: true,
         isTemplate: true,
         days: buildDays(3, 1.0),
         favoritesCount: 0,
@@ -597,7 +547,6 @@ const run = async () => {
         destinationId: d._id,
         title: `${d.name} Slow Food & Scenic 4-Day Escape`,
         image: d.images[0] || '',
-        isPublic: true,
         isTemplate: idx % 3 === 0,
         days: buildDays(4, 1.25),
         favoritesCount: 0,
@@ -613,7 +562,6 @@ const run = async () => {
       destinationId: d._id,
       title: `My ${d.name} Dream Trip (${3 + i} Days)`,
       image: d.images[0] || '',
-      isPublic: i % 2 === 0,
       isTemplate: false,
       days: Array.from({ length: 3 + i }, (_, dayIdx) => ({
         dayNumber: dayIdx + 1,
@@ -646,9 +594,8 @@ const run = async () => {
 
   // Demo user favorites 8 public itineraries
   itineraries.slice(0, 8).forEach((it) => addFav(demoUser._id, it._id));
-  // Community favorites spread across all public itineraries
+  // Community favorites spread across all itineraries
   itineraries.forEach((it, idx) => {
-    if (!it.isPublic) return;
     const count = 2 + (idx % 4);
     for (let k = 0; k < count; k++) {
       const u = users[(idx + k + 1) % users.length];
@@ -667,7 +614,7 @@ const run = async () => {
   );
   console.log(`Inserted ${favDocs.length} itinerary favorites and 5 favourite guides.`);
 
-  // 7) Reviews (6 per destination = 180, 30 package reviews, 20 itinerary reviews)
+  // 7) Reviews (6 per destination = 180, 20 itinerary reviews)
   const reviewDocs = [];
   destinations.forEach((d, idx) => {
     for (let r = 0; r < 6; r++) {
@@ -692,19 +639,6 @@ const run = async () => {
       });
     }
   });
-  packages.slice(0, 30).forEach((p, idx) => {
-    reviewDocs.push({
-      userId: users[(idx + 2) % users.length]._id,
-      targetType: 'package',
-      targetId: p._id,
-      rating: idx % 5 === 0 ? 4 : 5,
-      text: `Well-paced package with spotless hotels and responsive local guides. Loved every stop on ${p.title}.`,
-      location: destinations[idx % destinations.length].name,
-      activity: 'Guided Tour',
-      helpfulVotes: 2 + (idx % 5),
-      helpfulVoters: users.slice(0, 2).map((u) => u._id),
-    });
-  });
   itineraries.slice(0, 20).forEach((it, idx) => {
     const dest = destinations.find((d) => String(d._id) === String(it.destinationId));
     reviewDocs.push({
@@ -722,57 +656,7 @@ const run = async () => {
   const reviews = await Review.insertMany(reviewDocs);
   console.log(`Inserted ${reviews.length} reviews.`);
 
-  // 8) Bookings & Payments (30 bookings including 6 for demoUser)
-  const STATUSES = ['confirmed', 'completed', 'pending', 'cancelled', 'refunded'];
-  const bookingDocs = [];
-  for (let i = 0; i < 30; i++) {
-    const pkg = packages[i % packages.length];
-    const owner = i < 6 ? demoUser : users[i % users.length];
-    const status = i < 6 ? STATUSES[i % STATUSES.length] : STATUSES[(i + 1) % STATUSES.length];
-    const travelers = 1 + (i % 4);
-    const startOffsetDays = status === 'completed' ? -(30 + i * 3) : 14 + i * 5;
-    const start = new Date(Date.now() + startOffsetDays * 86400000);
-    const end = new Date(start.getTime() + (pkg.durationDays || 5) * 86400000);
-
-    bookingDocs.push({
-      userId: owner._id,
-      packageId: pkg._id,
-      destinationId: pkg.destinationId,
-      travelStartDate: start,
-      travelEndDate: end,
-      numTravelers: travelers,
-      amount: pkg.price * travelers,
-      currency: 'INR',
-      status,
-    });
-  }
-  const bookings = await Booking.insertMany(bookingDocs);
-
-  const paymentDocs = bookings.map((b, i) => ({
-    bookingId: b._id,
-    userId: b.userId,
-    provider: 'razorpay',
-    providerOrderId: `order_mock_${String(100000 + i)}`,
-    providerPaymentId: b.status === 'pending' ? undefined : `pay_mock_${String(200000 + i)}`,
-    amount: b.amount,
-    currency: 'INR',
-    status:
-      b.status === 'confirmed' || b.status === 'completed'
-        ? 'captured'
-        : b.status === 'refunded'
-        ? 'refunded'
-        : b.status === 'cancelled'
-        ? 'failed'
-        : 'created',
-    refundAmount: b.status === 'refunded' ? b.amount : 0,
-  }));
-  const payments = await Payment.insertMany(paymentDocs);
-  await Promise.all(
-    payments.map((p) => Booking.findByIdAndUpdate(p.bookingId, { $set: { paymentId: p._id } }))
-  );
-  console.log(`Inserted ${bookings.length} bookings and ${payments.length} payments.`);
-
-  // 9) ChatRooms (12 rooms: 8 public + 4 private) & Messages (10 per room = 120 messages)
+  // 8) ChatRooms (12 rooms: 8 public + 4 private) & Messages (10 per room = 120 messages)
   const roomDocs = destinations.slice(0, 12).map((d, idx) => {
     const isPrivate = idx >= 8;
     const creator = users[idx === 0 ? 0 : (idx + 1) % users.length]._id;
@@ -821,19 +705,16 @@ const run = async () => {
   console.log('\n=== Mock Data Summary ===');
   console.log(`Users        : ${users.length}`);
   console.log(`Destinations : ${destinations.length}`);
-  console.log(`Packages     : ${packages.length}`);
   console.log(`Places       : ${places.length}`);
   console.log(`Itineraries  : ${itineraries.length}`);
   console.log(`Favorites    : ${favDocs.length}`);
   console.log(`Reviews      : ${reviews.length}`);
-  console.log(`Bookings     : ${bookings.length}`);
-  console.log(`Payments     : ${payments.length}`);
   console.log(`ChatRooms    : ${rooms.length}`);
   console.log(`Messages     : ${messages.length}`);
   console.log('Total docs   :',
-    users.length + destinations.length + packages.length + places.length +
-    itineraries.length + favDocs.length + reviews.length + bookings.length +
-    payments.length + rooms.length + messages.length
+    users.length + destinations.length + places.length +
+    itineraries.length + favDocs.length + reviews.length +
+    rooms.length + messages.length
   );
 
   await mongoose.disconnect();

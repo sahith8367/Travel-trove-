@@ -60,3 +60,15 @@ export const pickFields = (source = {}, allowedKeys = []) => {
 // Sends a consistent 422 validation error response from express-validator.
 export const sendValidationError = (res, errors) =>
   res.status(422).json({ message: 'Validation failed', errors: errors.array() });
+
+// Converts an Itinerary doc/object to a public payload with follower metadata,
+// stripping the raw followers ID list for privacy.
+export const serializeItinerary = (doc, userId) => {
+  const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
+  const list = Array.isArray(obj.followers) ? obj.followers : [];
+  const uid = userId?.toString();
+  obj.followersCount = list.length;
+  obj.isFollowing = Boolean(uid && list.some((f) => (f?._id ?? f)?.toString() === uid));
+  delete obj.followers;
+  return obj;
+};

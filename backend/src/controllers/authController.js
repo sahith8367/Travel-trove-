@@ -50,7 +50,7 @@ export const signup = async (req, res) => {
   res.cookie(COOKIE_NAME, refreshToken, cookieOpts);
   return res.status(201).json({
     accessToken,
-    user: { _id: user._id, name: user.name, email: user.email, phone: user.phone, role: user.role, socialOptIn: user.socialOptIn },
+    user: { _id: user._id, name: user.name, email: user.email, phone: user.phone, role: user.role },
   });
 };
 
@@ -80,7 +80,7 @@ export const login = async (req, res) => {
   res.cookie(COOKIE_NAME, refreshToken, cookieOpts);
   return res.status(200).json({
     accessToken,
-    user: { _id: user._id, name: user.name, email: user.email, phone: user.phone, role: user.role || 'user', socialOptIn: user.socialOptIn },
+    user: { _id: user._id, name: user.name, email: user.email, phone: user.phone, role: user.role || 'user' },
   });
 };
 

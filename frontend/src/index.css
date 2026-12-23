@@ -1,35 +1,35 @@
 @import "tailwindcss";
 
 @theme {
-  /* Brand palette — deep teal */
-  --color-brand-50:  #eef8f9;
-  --color-brand-100: #d5eef1;
-  --color-brand-200: #aedde4;
-  --color-brand-300: #77c3cf;
-  --color-brand-400: #3fa3b3;
-  --color-brand-500: #2389a0;
-  --color-brand-600: #1b6d82;
-  --color-brand-700: #155e72;
-  --color-brand-800: #134f60;
-  --color-brand-900: #124352;
-  --color-brand-950: #0a2932;
+  /* Brand palette — sapphire / royal blue */
+  --color-brand-50:  #eff6ff;
+  --color-brand-100: #dbeafe;
+  --color-brand-200: #bfdbfe;
+  --color-brand-300: #93c5fd;
+  --color-brand-400: #60a5fa;
+  --color-brand-500: #3b82f6;
+  --color-brand-600: #2563eb;
+  --color-brand-700: #1d4ed8;
+  --color-brand-800: #1e40af;
+  --color-brand-900: #1e3a8a;
+  --color-brand-950: #172554;
 
-  /* Accent palette — warm amber */
-  --color-accent-50:  #fef6ee;
-  --color-accent-100: #fdebd7;
-  --color-accent-200: #fad3ae;
-  --color-accent-300: #f6b37a;
-  --color-accent-400: #f18844;
-  --color-accent-500: #ee6b1f;
-  --color-accent-600: #df5213;
-  --color-accent-700: #b93e12;
-  --color-accent-800: #943217;
-  --color-accent-900: #782d16;
+  /* Accent palette — cerulean / ocean sky blue */
+  --color-accent-50:  #f0f9ff;
+  --color-accent-100: #e0f2fe;
+  --color-accent-200: #bae6fd;
+  --color-accent-300: #7dd3fc;
+  --color-accent-400: #38bdf8;
+  --color-accent-500: #0ea5e9;
+  --color-accent-600: #0369a1;
+  --color-accent-700: #075985;
+  --color-accent-800: #0c4a6e;
+  --color-accent-900: #082f49;
 
-  /* Warm neutral backgrounds */
-  --color-sand-50:  #faf8f5;
-  --color-sand-100: #f5f0e8;
-  --color-sand-200: #ebe4d6;
+  /* Cool ice-slate neutral backgrounds */
+  --color-sand-50:  #f4f7fb;
+  --color-sand-100: #e9f0f8;
+  --color-sand-200: #d8e3f0;
 }
 
 @layer base {
@@ -43,7 +43,7 @@
 @layer components {
   /* ── Buttons ──────────────────────────────────────────────────────────── */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 active:bg-brand-800 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-700 via-brand-600 to-accent-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:from-brand-800 hover:via-brand-700 hover:to-accent-700 active:from-brand-900 active:to-accent-800 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-secondary {
     @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:border-slate-400 disabled:cursor-not-allowed disabled:opacity-50;

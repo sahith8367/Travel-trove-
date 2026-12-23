@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { Compass, MapPin, Mail, Globe } from 'lucide-react';
+import { MapPin, Mail, Globe } from 'lucide-react';
+import BrandLogo from './BrandLogo.jsx';
 
 export default function Footer() {
   const year = new Date().getFullYear();
@@ -10,11 +11,12 @@ export default function Footer() {
         <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-4">
           {/* Brand column */}
           <div className="space-y-4">
-            <Link to="/" className="inline-flex items-center gap-2 text-lg font-bold tracking-tight">
-              <Compass className="h-5 w-5 text-brand-600" aria-hidden="true" />
-              <span className="bg-gradient-to-r from-brand-700 to-brand-400 bg-clip-text text-transparent">
-                Traveltrove
-              </span>
+            <Link
+              to="/"
+              aria-label="TravelTrove Home"
+              className="inline-flex items-center rounded-lg transition-opacity hover:opacity-85 focus:outline-none focus:ring-2 focus:ring-brand-500/40"
+            >
+              <BrandLogo size="md" />
             </Link>
             <p className="text-sm leading-relaxed text-slate-600">
               Adventure-focused travel planning for every budget and experience level. Discover guides, craft custom itineraries, and connect with fellow travellers worldwide.
@@ -51,9 +53,6 @@ export default function Footer() {
             <nav aria-label="Footer account links" className="flex flex-col gap-3 text-sm text-slate-600">
               <Link to="/itineraries" className="w-fit hover:text-brand-700 transition-colors focus:outline-none focus:underline">
                 My Itineraries & Favourites
-              </Link>
-              <Link to="/bookings" className="w-fit hover:text-brand-700 transition-colors focus:outline-none focus:underline">
-                My Bookings
               </Link>
               <Link to="/profile" className="w-fit hover:text-brand-700 transition-colors focus:outline-none focus:underline">
                 Profile Settings

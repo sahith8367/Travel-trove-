@@ -35,6 +35,7 @@ export default function CreateGroupModal({ destinations, onClose }) {
         dateRangeEnd,
       });
       qc.invalidateQueries({ queryKey: ['chatrooms'] });
+      qc.invalidateQueries({ queryKey: ['reviews', 'can-review'] });
       onClose();
       if (data?.data?._id) navigate(`/chat/${data.data._id}`);
     } catch (e) {

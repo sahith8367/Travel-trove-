@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { body } from 'express-validator';
 import {
   createReview,
+  canReviewTarget,
   getAllReviews,
   getReviewsByTarget,
   markHelpful,
@@ -9,12 +10,13 @@ import {
 } from '../controllers/reviewController.js';
 import authMiddleware from '../middleware/authMiddleware.js';
 import adminMiddleware from '../middleware/adminMiddleware.js';
+import optionalAuth from '../middleware/optionalAuth.js';
 
 const router = Router();
 
 const reviewRules = [
   body('targetType')
-    .isIn(['destination', 'package', 'itinerary', 'hotel', 'restaurant'])
+    .isIn(['destination', 'itinerary', 'hotel', 'restaurant'])
     .withMessage('Invalid targetType.'),
   body('targetId').notEmpty().isMongoId().withMessage('A valid targetId is required.'),
   body('rating')
@@ -27,6 +29,7 @@ const reviewRules = [
 ];
 
 router.post('/', authMiddleware, reviewRules, createReview);
+router.get('/can-review', optionalAuth, canReviewTarget);
 router.get('/all', authMiddleware, adminMiddleware, getAllReviews);
 router.get('/', getReviewsByTarget);
 router.post('/:id/helpful', authMiddleware, markHelpful);

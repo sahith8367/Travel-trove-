@@ -223,7 +223,7 @@ const run = async () => {
   });
 
   // 9. Trip start date validation
-  await test('Past start date is rejected (422) on itineraries and bookings', async () => {
+  await test('Past start date is rejected (422) on itineraries', async () => {
     const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
     const itin = await req('/itineraries', {
       method: 'POST',

@@ -45,7 +45,6 @@ export default function ReviewsTab() {
           <option value="">All types</option>
           <option value="destination">Destination guides</option>
           <option value="itinerary">Itineraries</option>
-          <option value="package">Packages</option>
         </select>
         <input aria-label="Filter reviews by location" className="input" placeholder="Filter by location…" value={revLoc} onChange={(e) => setRevLoc(e.target.value)} />
         <input aria-label="Filter reviews by activity" className="input" placeholder="Filter by activity…" value={revAct} onChange={(e) => setRevAct(e.target.value)} />

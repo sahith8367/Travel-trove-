@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
-import { useQuery, useMutation } from '@tanstack/react-query';
-import { Plus, Loader2, Save, Globe, Lock } from 'lucide-react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Plus, Loader2, Save } from 'lucide-react';
 import { api } from '../api/axiosInstance.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { getGalleryForDestination } from '../data/destinationImages.js';
@@ -24,6 +24,7 @@ export default function ItineraryBuilder() {
   const [searchParams] = useSearchParams();
   const presetDestId = searchParams.get('destinationId');
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const isEdit = Boolean(id);
 
   const [saveErr, setSaveErr] = useState('');
@@ -40,7 +41,6 @@ export default function ItineraryBuilder() {
       startDate: '',
       endDate: '',
       preferences: '',
-      isPublic: false,
       days: [emptyDay(1)],
     },
   });
@@ -112,7 +112,6 @@ export default function ItineraryBuilder() {
       startDate: existingItin.startDate ? String(existingItin.startDate).slice(0, 10) : '',
       endDate: existingItin.endDate ? String(existingItin.endDate).slice(0, 10) : '',
       preferences: (existingItin.preferences ?? []).join(', '),
-      isPublic: existingItin.isPublic,
       days: existingItin.days?.length
         ? existingItin.days.map((d) => ({
             dayNumber: d.dayNumber,
@@ -144,7 +143,11 @@ export default function ItineraryBuilder() {
       isEdit
         ? api.put(`/itineraries/${id}`, body).then((r) => r.data)
         : api.post('/itineraries', body).then((r) => r.data),
-    onSuccess: (d) => navigate(`/itineraries/${d.data._id}`),
+    onSuccess: (d) => {
+      qc.invalidateQueries({ queryKey: ['itineraries'] });
+      qc.invalidateQueries({ queryKey: ['reviews', 'can-review'] });
+      navigate(`/itineraries/${d.data._id}`);
+    },
     onError: (err) => setSaveErr(err.response?.data?.message || 'Save failed.'),
   });
 
@@ -272,7 +275,7 @@ export default function ItineraryBuilder() {
             onSelect={(url) => setValue('image', url, { shouldDirty: true })}
           />
 
-          <div className="grid gap-4 sm:grid-cols-3 sm:items-start pt-1 border-t border-slate-100">
+          <div className="grid gap-4 sm:grid-cols-2 sm:items-start pt-1 border-t border-slate-100">
             <div>
               <label htmlFor="itin-start" className="label-xs">Start Date *</label>
               <input
@@ -310,23 +313,6 @@ export default function ItineraryBuilder() {
                 })}
               />
               {errors.endDate && <p className="field-error" role="alert">{errors.endDate.message}</p>}
-            </div>
-
-            <div className="sm:mt-5 flex h-[42px] items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5">
-              <span className="text-xs font-medium text-slate-600">Visibility</span>
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
-                  {...register('isPublic')}
-                />
-                <span className="flex items-center gap-1 text-xs font-semibold text-slate-700">
-                  {watch('isPublic')
-                    ? <><Globe className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" /> Public</>
-                    : <><Lock className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" /> Private</>
-                  }
-                </span>
-              </label>
             </div>
           </div>
         </div>

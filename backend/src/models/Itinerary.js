@@ -30,15 +30,16 @@ const itinerarySchema = new Schema(
     startDate: { type: Date },
     endDate: { type: Date },
     preferences: [{ type: String }],
-    isPublic: { type: Boolean, default: false },
     isTemplate: { type: Boolean, default: false },
     clonedFrom: { type: Schema.Types.ObjectId, ref: 'Itinerary', default: null },
     days: [daySchema],
     favoritesCount: { type: Number, default: 0 },
+    followers: [{ type: Schema.Types.ObjectId, ref: 'User' }],
   },
   { timestamps: true }
 );
 
 itinerarySchema.index({ destinationId: 1 });
+itinerarySchema.index({ destinationId: 1, followers: 1 });
 
 export default model('Itinerary', itinerarySchema);

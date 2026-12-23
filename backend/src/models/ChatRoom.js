@@ -5,7 +5,6 @@ const { Schema, model } = mongoose;
 const chatRoomSchema = new Schema(
   {
     destinationId: { type: Schema.Types.ObjectId, ref: 'Destination' },
-    packageId: { type: Schema.Types.ObjectId, ref: 'Package', default: null },
     name: { type: String },
     description: { type: String, default: '' },
     isPrivate: { type: Boolean, default: false },

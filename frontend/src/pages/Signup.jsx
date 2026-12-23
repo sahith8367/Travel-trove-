@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
-import { Compass, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import BrandLogo from '../components/BrandLogo.jsx';
 
 export default function Signup() {
   const { signup } = useAuth();
@@ -33,8 +34,8 @@ export default function Signup() {
   return (
     <div className="mx-auto max-w-sm">
       <div className="mb-6 text-center">
-        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-600 shadow-md">
-          <Compass className="h-6 w-6 text-white" />
+        <div className="mb-3 flex justify-center">
+          <BrandLogo size="lg" />
         </div>
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Create account</h1>
         <p className="text-sm text-slate-500 mt-1">Start planning your next trip</p>

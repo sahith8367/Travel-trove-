@@ -1,6 +1,5 @@
 import { validationResult } from 'express-validator';
 import Destination from '../models/Destination.js';
-import Package from '../models/Package.js';
 import Itinerary from '../models/Itinerary.js';
 import FavoriteGuide from '../models/FavoriteGuide.js';
 import {
@@ -9,6 +8,7 @@ import {
   parsePagination,
   pickFields,
   sendValidationError,
+  serializeItinerary,
 } from '../utils/helpers.js';
 
 const DESTINATION_FIELDS = [
@@ -141,16 +141,16 @@ export const getDestinationById = async (req, res) => {
   const destination = await Destination.findById(id);
   if (!destination) return res.status(404).json({ message: 'This guide is unavailable.' });
 
-  const [packages, publicItineraries] = await Promise.all([
-    Package.find({ destinationId: id }).select('-__v'),
-    Itinerary.find({ destinationId: id, isPublic: true })
-      .select('title image isTemplate favoritesCount ownerId createdAt')
-      .populate('ownerId', 'name avatarUrl')
-      .limit(20),
-  ]);
+  const publicItineraries = await Itinerary.find({ destinationId: id })
+    .select('title image isTemplate favoritesCount followers ownerId createdAt')
+    .populate('ownerId', 'name avatarUrl')
+    .limit(20);
 
   return res.status(200).json({
-    data: { ...destination.toObject(), packages, publicItineraries },
+    data: {
+      ...destination.toObject(),
+      publicItineraries: publicItineraries.map((it) => serializeItinerary(it, req.user?.sub)),
+    },
   });
 };
 
@@ -172,7 +172,7 @@ export const updateDestination = async (req, res) => {
   const destination = await Destination.findByIdAndUpdate(
     req.params.id,
     { $set: pickFields(req.body, DESTINATION_FIELDS) },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!destination) return res.status(404).json({ message: 'Destination not found.' });
   return res.status(200).json({ data: destination });

@@ -109,7 +109,7 @@ export const updatePlace = async (req, res) => {
   const place = await Place.findByIdAndUpdate(
     req.params.id,
     { $set: updates },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!place) return res.status(404).json({ message: 'Place not found.' });
   return res.status(200).json({ data: place });

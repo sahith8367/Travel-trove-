@@ -14,7 +14,6 @@ import ItineraryBuilder  from './pages/ItineraryBuilder.jsx';
 import ItineraryView     from './pages/ItineraryView.jsx';
 import ChatRooms         from './pages/ChatRooms.jsx';
 import ChatRoom          from './pages/ChatRoom.jsx';
-import MyBookings        from './pages/MyBookings.jsx';
 import AdminDashboard    from './pages/AdminDashboard.jsx';
 import NotFound          from './pages/NotFound.jsx';
 
@@ -44,7 +43,6 @@ export default function App() {
             <Route path="/itineraries"          element={<Shell><P><MyItineraries /></P></Shell>} />
             <Route path="/itineraries/:id/edit" element={<Shell><P><ItineraryBuilder /></P></Shell>} />
             <Route path="/chat/:roomId"         element={<Shell><P><ChatRoom /></P></Shell>} />
-            <Route path="/bookings"             element={<Shell><P><MyBookings /></P></Shell>} />
 
             {/* Admin (also enforced server-side with 403 Permission denied) */}
             <Route path="/admin" element={<Shell><AdminDashboard /></Shell>} />

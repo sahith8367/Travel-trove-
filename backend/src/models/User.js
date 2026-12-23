@@ -11,11 +11,8 @@ const userSchema = new Schema(
     role: { type: String, enum: ['user', 'admin'], default: 'user' },
     avatarUrl: { type: String },
     preferences: {
-      budget: { type: String },
       tripType: { type: String },
-      interests: [{ type: String }],
     },
-    socialOptIn: { type: Boolean, default: true },
     savedItineraries: [{ type: Schema.Types.ObjectId, ref: 'Itinerary' }],
   },
   { timestamps: true }

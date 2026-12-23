@@ -8,9 +8,8 @@
  *   3. SOCKET: both connect with JWT auth
  *   4. SOCKET: User B listens, User A sends — verify delivery
  *   5. SOCKET: typing indicator broadcast
- *   6. REST: User C (socialOptIn=false) blocked from create & join
- *   7. REST: getSuggestedRooms filters by date overlap
- *   8. REST: message history via HTTP
+ *   6. REST: getSuggestedRooms filters by date overlap
+ *   7. REST: message history via HTTP
  */
 
 import { io as ioClient } from 'socket.io-client';
@@ -79,7 +78,7 @@ async function run() {
   const userBId = loginB.json.user._id;
   pass(`User B logged in  id=${userBId}`);
 
-  // Create User C with socialOptIn: false
+  // Ensure User C exists (used as a non-member in socket/history checks)
   let tokenC, userCId;
   const signupC = await api('POST', '/api/auth/signup', { name: 'User C', email: 'userc@traveltrove.dev', password: 'Passw0rd!' });
   if (signupC.status === 201 || signupC.status === 200) {
@@ -88,9 +87,7 @@ async function run() {
     const loginC = await api('POST', '/api/auth/login', { emailOrPhone: 'userc@traveltrove.dev', password: 'Passw0rd!' });
     tokenC = loginC.json.accessToken; userCId = loginC.json.user._id;
   }
-  // Disable social opt-in for User C
-  await api('PUT', '/api/users/me/settings', { socialOptIn: false }, tokenC);
-  pass(`User C created + socialOptIn=false  id=${userCId}`);
+  pass(`User C ready  id=${userCId}`);
 
   // ── Get destination ID ────────────────────────────────────────────────────
   const dests = await api('GET', '/api/destinations');
@@ -162,24 +159,8 @@ async function run() {
     fail('Typing indicator wrong', typingEvt);
   }
 
-  // ── TEST 7: socialOptIn=false blocks create + join ─────────────────────────
-  section('SOCIAL OPT-OUT: User C blocked');
-  const blockCreate = await api('POST', '/api/chatrooms', {
-    destinationId: bali._id, name: 'Blocked Room', dateRangeStart: '2026-10-01', dateRangeEnd: '2026-10-05',
-  }, tokenC);
-  if (blockCreate.status === 403) {
-    pass(`Create blocked (403): "${blockCreate.json.message}"`);
-  } else { fail('User C should be blocked from creating room', blockCreate.json); }
-
-  const blockJoin = await api('POST', `/api/chatrooms/${roomId}/join`, {}, tokenC);
-  if (blockJoin.status === 403) {
-    pass(`Join blocked (403): "${blockJoin.json.message}"`);
-  } else { fail('User C should be blocked from joining room', blockJoin.json); }
-
-  // ── TEST 8: User C socket rejected (still socialOptIn=false but JWT is valid)
-  // The socket layer only checks JWT, not socialOptIn — that's correct.
-  // socialOptIn is enforced at the REST (create/join) layer, not at the socket layer.
-  // Socket membership checks DB room.members, so User C (not a member) can't send.
+  // ── TEST 7: Non-member socket send rejected by DB membership check ────────
+  section('SOCKET: non-member blocked');
   const sockC = connectSocket(tokenC);
   await new Promise((res) => { sockC.on('connect', res); });
   pass('User C socket connects (JWT is valid)');

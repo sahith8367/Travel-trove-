@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
-  MessageSquare, Plus, Users, Calendar, Loader2, AlertCircle, Lock, Globe, Mail, LogOut, Check,
+  MessageSquare, Plus, Users, Calendar, Loader2, Lock, Globe, Mail, LogOut, Check,
 } from 'lucide-react';
 import { api } from '../api/axiosInstance.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -24,12 +24,10 @@ export default function ChatRooms() {
     setTimeout(() => setNotice(''), 3500);
   };
 
-  const socialEnabled = Boolean(user && user.socialOptIn !== false);
-
   const { data: myRooms, isPending: myPending } = useQuery({
     queryKey: ['chatrooms', 'mine'],
     queryFn: () => api.get('/chatrooms/mine').then((r) => r.data.data),
-    enabled: socialEnabled,
+    enabled: Boolean(user),
   });
 
   const { data: allRooms, isPending: allPending } = useQuery({
@@ -40,7 +38,7 @@ export default function ChatRooms() {
   const { data: invitations, isPending: invPending } = useQuery({
     queryKey: ['chatrooms', 'invitations'],
     queryFn: () => api.get('/chatrooms/invitations').then((r) => r.data.data),
-    enabled: socialEnabled,
+    enabled: Boolean(user),
   });
 
   const { data: destData } = useQuery({
@@ -48,7 +46,10 @@ export default function ChatRooms() {
     queryFn: () => api.get('/destinations', { params: { limit: 50 } }).then((r) => r.data.data),
   });
 
-  const refreshRooms = () => qc.invalidateQueries({ queryKey: ['chatrooms'] });
+  const refreshRooms = () => {
+    qc.invalidateQueries({ queryKey: ['chatrooms'] });
+    qc.invalidateQueries({ queryKey: ['reviews', 'can-review'] });
+  };
 
   const joinMutation = useMutation({
     mutationFn: (roomId) => api.post(`/chatrooms/${roomId}/join`).then((r) => r.data),
@@ -107,23 +108,6 @@ export default function ChatRooms() {
     }
     joinMutation.mutate(room._id);
   };
-
-  if (user && user.socialOptIn === false) {
-    return (
-      <div className="mx-auto max-w-lg">
-        <div className="card border-amber-200 bg-gradient-to-br from-amber-50 to-white p-8 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-amber-100">
-            <AlertCircle className="h-7 w-7 text-amber-600" aria-hidden="true" />
-          </div>
-          <h2 className="font-bold text-amber-900 text-lg mb-2">Travel Groups Disabled</h2>
-          <p className="text-sm text-amber-700 mb-6 leading-relaxed">
-            You've opted out of group chat participation. Enable it in your profile to join and create groups.
-          </p>
-          <Link to="/profile" className="btn-primary gap-2">Go to Profile Settings</Link>
-        </div>
-      </div>
-    );
-  }
 
   const tabs = user ? ['All Groups', 'My Groups', 'Invitations'] : ['All Groups'];
   const inviteCount = invitations?.length ?? 0;

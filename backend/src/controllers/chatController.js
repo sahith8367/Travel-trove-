@@ -1,6 +1,8 @@
 import ChatRoom from '../models/ChatRoom.js';
+import Itinerary from '../models/Itinerary.js';
 import Message from '../models/Message.js';
 import User from '../models/User.js';
+import { getIO } from '../config/socket.js';
 import {
   isBeforeToday,
   isEndBeforeStart,
@@ -8,36 +10,11 @@ import {
   parsePagination,
 } from '../utils/helpers.js';
 
-// ── Privacy helper ─────────────────────────────────────────────────────────
-const sanitizeMembers = (members) => {
-  const visible = [];
-  let hiddenCount = 0;
-  for (const m of members) {
-    if (m.socialOptIn) {
-      visible.push({ _id: m._id, name: m.name, avatarUrl: m.avatarUrl });
-    } else {
-      hiddenCount++;
-    }
-  }
-  return { visible, hiddenCount, total: members.length };
-};
+const formatMembers = (members) =>
+  members.map((m) => ({ _id: m._id, name: m.name, avatarUrl: m.avatarUrl }));
 
 const isGroupAdmin = (room, userId) =>
   room.createdBy?.toString() === userId?.toString();
-
-// ── Shared socialOptIn guard ──────────────────────────────────────────────
-const requireSocialOptIn = async (userId, res) => {
-  const user = await User.findById(userId).select('socialOptIn');
-  if (!user?.socialOptIn) {
-    res.status(403).json({
-      message:
-        'Social features are disabled on your account. ' +
-        'Go to Profile → enable "Group Chat Participation" to use travel groups.',
-    });
-    return false;
-  }
-  return true;
-};
 
 // ── GET /api/chatrooms/public ──────────────────────────────────────────────
 // Returns ALL travel groups (both public AND private) so every user can see them.
@@ -51,21 +28,18 @@ export const getPublicRooms = async (req, res) => {
   }
 
   const rooms = await ChatRoom.find(filter)
-    .populate('members', 'name avatarUrl socialOptIn')
+    .populate('members', 'name avatarUrl')
     .populate('destinationId', 'name country images')
-    .populate('packageId', 'title')
     .sort({ createdAt: -1 })
     .limit(50);
 
   const userId = req.user?.sub?.toString();
   const data = rooms.map((room) => {
     const obj = room.toObject();
-    const { visible, hiddenCount, total } = sanitizeMembers(room.members);
     return {
       ...obj,
-      members: visible,
-      hiddenMembersCount: hiddenCount,
-      totalMemberCount: total,
+      members: formatMembers(room.members),
+      totalMemberCount: room.members.length,
       isMember: userId ? room.members.some((m) => m._id.toString() === userId) : false,
       isPendingInvite: userId ? (room.pendingInvites || []).some((u) => u.toString() === userId) : false,
       isGroupAdmin: userId ? isGroupAdmin(room, userId) : false,
@@ -118,19 +92,16 @@ export const getSuggestedRooms = async (req, res) => {
   }
 
   const rooms = await ChatRoom.find(filter)
-    .populate('members', 'name avatarUrl socialOptIn')
+    .populate('members', 'name avatarUrl')
     .populate('destinationId', 'name country')
-    .populate('packageId', 'title')
     .sort({ createdAt: -1 });
 
   const data = rooms.map((room) => {
     const obj = room.toObject();
-    const { visible, hiddenCount, total } = sanitizeMembers(room.members);
     return {
       ...obj,
-      members: visible,
-      hiddenMembersCount: hiddenCount,
-      totalMemberCount: total,
+      members: formatMembers(room.members),
+      totalMemberCount: room.members.length,
     };
   });
 
@@ -139,12 +110,9 @@ export const getSuggestedRooms = async (req, res) => {
 
 // ── POST /api/chatrooms ────────────────────────────────────────────────────
 export const createRoom = async (req, res) => {
-  if (!(await requireSocialOptIn(req.user.sub, res))) return;
-
-  const { destinationId, packageId, name, description, isPrivate, dateRangeStart, dateRangeEnd } = req.body;
+  const { destinationId, name, description, isPrivate, dateRangeStart, dateRangeEnd } = req.body;
   if (!destinationId) return res.status(400).json({ message: 'destinationId is required.' });
   if (!isValidId(destinationId)) return res.status(400).json({ message: 'Invalid destinationId.' });
-  if (packageId && !isValidId(packageId)) return res.status(400).json({ message: 'Invalid packageId.' });
   if (!name?.trim()) return res.status(400).json({ message: 'Room name is required.' });
   if (isBeforeToday(dateRangeStart)) {
     return res.status(422).json({ message: 'Trip start date cannot be before today.' });
@@ -155,7 +123,6 @@ export const createRoom = async (req, res) => {
 
   const room = await ChatRoom.create({
     destinationId,
-    packageId: packageId || null,
     name: name.trim(),
     description: description?.trim() || '',
     isPrivate: Boolean(isPrivate),
@@ -172,7 +139,6 @@ export const createRoom = async (req, res) => {
 
 // ── POST /api/chatrooms/:id/join ───────────────────────────────────────────
 export const joinRoom = async (req, res) => {
-  if (!(await requireSocialOptIn(req.user.sub, res))) return;
   if (!isValidId(req.params.id)) {
     return res.status(404).json({ message: 'Room not found.' });
   }
@@ -205,7 +171,6 @@ export const joinRoom = async (req, res) => {
 export const getMyRooms = async (req, res) => {
   const rooms = await ChatRoom.find({ members: req.user.sub })
     .populate('destinationId', 'name country images')
-    .populate('packageId', 'title')
     .sort({ updatedAt: -1 });
 
   const data = rooms.map((room) => ({
@@ -221,7 +186,7 @@ export const getRoomById = async (req, res) => {
     return res.status(404).json({ message: 'Room not found.' });
   }
   const room = await ChatRoom.findById(req.params.id)
-    .populate('members', 'name avatarUrl socialOptIn')
+    .populate('members', 'name avatarUrl')
     .populate('pendingInvites', 'name email avatarUrl')
     .populate('destinationId', 'name country');
   if (!room) return res.status(404).json({ message: 'Room not found.' });
@@ -231,13 +196,11 @@ export const getRoomById = async (req, res) => {
 
   const admin = isGroupAdmin(room, req.user.sub);
   const obj = room.toObject();
-  const { visible, hiddenCount, total } = sanitizeMembers(room.members);
   return res.status(200).json({
     data: {
       ...obj,
-      members: visible,
-      hiddenMembersCount: hiddenCount,
-      totalMemberCount: total,
+      members: formatMembers(room.members),
+      totalMemberCount: room.members.length,
       isGroupAdmin: admin,
       pendingInvites: admin ? obj.pendingInvites : [],
     },
@@ -274,11 +237,8 @@ export const inviteToRoom = async (req, res) => {
     return res.status(409).json({ message: 'An invitation has already been sent to this user.' });
   }
 
-  const target = await User.findById(userId).select('socialOptIn name');
+  const target = await User.findById(userId).select('name');
   if (!target) return res.status(404).json({ message: 'User not found.' });
-  if (!target.socialOptIn) {
-    return res.status(403).json({ message: 'This user has chat disabled.' });
-  }
 
   if (!room.invitedUsers.some((u) => u.toString() === userId)) {
     room.invitedUsers.push(userId);
@@ -294,7 +254,6 @@ export const inviteToRoom = async (req, res) => {
 
 // ── POST /api/chatrooms/:id/accept-invite ──────────────────────────────────
 export const acceptInvite = async (req, res) => {
-  if (!(await requireSocialOptIn(req.user.sub, res))) return;
   if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Room not found.' });
 
   const room = await ChatRoom.findById(req.params.id);
@@ -342,11 +301,8 @@ export const addMember = async (req, res) => {
     return res.status(403).json({ message: 'Permission denied. Only the group admin can add members.' });
   }
 
-  const target = await User.findById(userId).select('socialOptIn name');
+  const target = await User.findById(userId).select('name');
   if (!target) return res.status(404).json({ message: 'User not found.' });
-  if (!target.socialOptIn) {
-    return res.status(403).json({ message: 'This user has chat disabled.' });
-  }
   if (room.members.some((m) => m.toString() === userId)) {
     return res.status(409).json({ message: 'User is already a member of this group.' });
   }
@@ -435,5 +391,46 @@ export const getRoomMessages = async (req, res) => {
   return res.status(200).json({
     data: messages,
     pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
+  });
+};
+
+// ── POST /api/chatrooms/:id/share-itinerary ────────────────────────────────
+// Shares a public travel plan inside a group chat.
+export const shareItineraryInRoom = async (req, res) => {
+  const { itineraryId } = req.body || {};
+  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Room not found.' });
+  if (!itineraryId || !isValidId(itineraryId)) {
+    return res.status(400).json({ message: 'Valid itineraryId is required.' });
+  }
+
+  const room = await ChatRoom.findById(req.params.id);
+  if (!room) return res.status(404).json({ message: 'Room not found.' });
+
+  const isMember = room.members.some((m) => m.toString() === req.user.sub.toString());
+  if (!isMember) return res.status(403).json({ message: 'Not a member of this room.' });
+
+  const itinerary = await Itinerary.findById(itineraryId);
+  if (!itinerary) return res.status(404).json({ message: 'Itinerary not found.' });
+
+  const message = await Message.create({
+    roomId: room._id,
+    senderId: req.user.sub,
+    text: `Shared travel plan: ${itinerary.title}`,
+    sharedItinerary: {
+      itineraryId: itinerary._id,
+      title: itinerary.title,
+    },
+  });
+  const populated = await message.populate('senderId', 'name avatarUrl');
+
+  try {
+    getIO().to(room._id.toString()).emit('new_message', populated);
+  } catch {
+    // Socket may not be initialized in standalone script contexts.
+  }
+
+  return res.status(201).json({
+    message: 'Travel plan shared with the group!',
+    data: populated,
   });
 };

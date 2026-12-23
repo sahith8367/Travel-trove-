@@ -11,6 +11,7 @@ import {
 } from '../controllers/destinationController.js';
 import authMiddleware from '../middleware/authMiddleware.js';
 import adminMiddleware from '../middleware/adminMiddleware.js';
+import optionalAuth from '../middleware/optionalAuth.js';
 
 const router = Router();
 
@@ -48,7 +49,7 @@ const updateRules = [
 
 router.get('/', getDestinations);
 router.get('/favorites', authMiddleware, getMyFavoriteGuides);
-router.get('/:id', getDestinationById);
+router.get('/:id', optionalAuth, getDestinationById);
 router.post('/:id/favorite', authMiddleware, toggleFavoriteGuide);
 router.post('/', authMiddleware, adminMiddleware, destRules, createDestination);
 router.put('/:id', authMiddleware, adminMiddleware, updateRules, updateDestination);

@@ -8,6 +8,10 @@ const messageSchema = new Schema(
     senderId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     text: { type: String },
     imageUrl: { type: String },
+    sharedItinerary: {
+      itineraryId: { type: Schema.Types.ObjectId, ref: 'Itinerary' },
+      title: { type: String },
+    },
   },
   { timestamps: true }
 );

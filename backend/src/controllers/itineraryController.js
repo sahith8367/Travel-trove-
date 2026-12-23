@@ -8,6 +8,7 @@ import {
   isValidId,
   parsePagination,
   sendValidationError,
+  serializeItinerary,
 } from '../utils/helpers.js';
 
 const isOwner = (itinerary, userId) => {
@@ -33,7 +34,7 @@ export const createItinerary = async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return sendValidationError(res, errors);
 
-  const { title, image, destinationId, startDate, endDate, preferences, days, isPublic } = req.body;
+  const { title, image, destinationId, startDate, endDate, preferences, days } = req.body;
   if (isBeforeToday(startDate)) {
     return res.status(422).json({ message: 'Trip start date cannot be before today.' });
   }
@@ -50,9 +51,8 @@ export const createItinerary = async (req, res) => {
     endDate: endDate || undefined,
     preferences: Array.isArray(preferences) ? preferences : [],
     days: days || [],
-    isPublic: isPublic ?? false,
   });
-  return res.status(201).json({ data: itinerary });
+  return res.status(201).json({ data: serializeItinerary(itinerary, req.user.sub) });
 };
 
 // ── GET /api/itineraries/all (Admin only) ──────────────────────────────────
@@ -74,14 +74,7 @@ export const getItineraryById = async (req, res) => {
 
   if (!itinerary) return res.status(404).json({ message: 'Itinerary not found.' });
 
-  if (!itinerary.isPublic) {
-    if (!req.user?.sub) return res.status(401).json({ message: 'Login required to view private itineraries.' });
-    if (!isOwner(itinerary, req.user.sub) && !(await isAdminUser(req.user.sub))) {
-      return res.status(403).json({ message: 'This itinerary is private.' });
-    }
-  }
-
-  return res.status(200).json({ data: itinerary });
+  return res.status(200).json({ data: serializeItinerary(itinerary, req.user?.sub) });
 };
 
 // ── GET /api/itineraries/mine ──────────────────────────────────────────────
@@ -89,7 +82,31 @@ export const getMyItineraries = async (req, res) => {
   const itineraries = await Itinerary.find({ ownerId: req.user.sub })
     .populate('destinationId', 'name country images')
     .sort({ updatedAt: -1 });
-  return res.status(200).json({ data: itineraries });
+  return res.status(200).json({
+    data: itineraries.map((it) => serializeItinerary(it, req.user.sub)),
+  });
+};
+
+// ── GET /api/itineraries/following ─────────────────────────────────────────
+export const getMyFollowing = async (req, res) => {
+  const itineraries = await Itinerary.find({ followers: req.user.sub })
+    .populate('ownerId', 'name avatarUrl')
+    .populate('destinationId', 'name country images')
+    .sort({ updatedAt: -1 });
+  return res.status(200).json({
+    data: itineraries.map((it) => serializeItinerary(it, req.user.sub)),
+  });
+};
+
+// ── GET /api/itineraries/cloned ────────────────────────────────────────────
+export const getMyCloned = async (req, res) => {
+  const itineraries = await Itinerary.find({ ownerId: req.user.sub, clonedFrom: { $ne: null } })
+    .populate('destinationId', 'name country images')
+    .populate('clonedFrom', 'title ownerId')
+    .sort({ createdAt: -1 });
+  return res.status(200).json({
+    data: itineraries.map((it) => serializeItinerary(it, req.user.sub)),
+  });
 };
 
 // ── GET /api/itineraries/destination/:destinationId ────────────────────────
@@ -99,18 +116,18 @@ export const getPublicItinerariesByDestination = async (req, res) => {
 
   const { page, limit, skip } = parsePagination(req.query, 10, 20);
 
-  const [data, total] = await Promise.all([
-    Itinerary.find({ destinationId, isPublic: true })
-      .select('title image ownerId favoritesCount isTemplate clonedFrom createdAt')
+  const [rows, total] = await Promise.all([
+    Itinerary.find({ destinationId })
+      .select('title image ownerId favoritesCount followers isTemplate clonedFrom createdAt')
       .populate('ownerId', 'name avatarUrl')
       .sort({ favoritesCount: -1, createdAt: -1 })
       .skip(skip)
       .limit(limit),
-    Itinerary.countDocuments({ destinationId, isPublic: true }),
+    Itinerary.countDocuments({ destinationId }),
   ]);
 
   return res.status(200).json({
-    data,
+    data: rows.map((it) => serializeItinerary(it, req.user?.sub)),
     pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
 };
@@ -127,7 +144,7 @@ export const updateItinerary = async (req, res) => {
   if (!isOwner(itinerary, req.user.sub) && !admin)
     return res.status(403).json({ message: 'Permission denied' });
 
-  const { title, image, destinationId, startDate, endDate, preferences, days, isPublic } = req.body;
+  const { title, image, destinationId, startDate, endDate, preferences, days } = req.body;
   const startChanged = startDate !== undefined && toDateKey(startDate) !== toDateKey(itinerary.startDate);
   if (startChanged && isBeforeToday(startDate)) {
     return res.status(422).json({ message: 'Trip start date cannot be before today.' });
@@ -145,7 +162,6 @@ export const updateItinerary = async (req, res) => {
   if (endDate !== undefined) itinerary.endDate = endDate || undefined;
   if (preferences !== undefined) itinerary.preferences = Array.isArray(preferences) ? preferences : [];
   if (days !== undefined) itinerary.days = days;
-  if (isPublic !== undefined) itinerary.isPublic = isPublic;
 
   await itinerary.save();
   return res.status(200).json({ data: itinerary });
@@ -172,24 +188,49 @@ export const cloneItinerary = async (req, res) => {
   const original = await Itinerary.findById(req.params.id);
   if (!original) return res.status(404).json({ message: 'Itinerary not found.' });
 
-  // Cannot clone someone else's private itinerary.
-  if (!original.isPublic && !isOwner(original, req.user.sub)) {
-    return res.status(403).json({ message: 'Cannot clone a private itinerary you do not own.' });
-  }
-
   const clone = await Itinerary.create({
     ownerId: req.user.sub,
     destinationId: original.destinationId,
     title: `Copy of ${original.title}`,
     image: original.image || '',
-    isPublic: false,
     isTemplate: false,
     clonedFrom: original._id,
     days: original.days,
     favoritesCount: 0,
   });
 
-  return res.status(201).json({ data: clone });
+  return res.status(201).json({ data: serializeItinerary(clone, req.user.sub) });
+};
+
+// ── POST /api/itineraries/:id/follow ──────────────────────────────────────
+export const toggleFollow = async (req, res) => {
+  const itineraryId = req.params.id;
+  const userId = req.user.sub;
+  if (!isValidId(itineraryId)) return res.status(404).json({ message: 'Itinerary not found.' });
+
+  const itinerary = await Itinerary.findById(itineraryId).select('followers');
+  if (!itinerary) return res.status(404).json({ message: 'Itinerary not found.' });
+
+  const alreadyFollowing = (itinerary.followers || []).some((f) => f.toString() === userId.toString());
+  const update = alreadyFollowing
+    ? { $pull: { followers: userId } }
+    : { $addToSet: { followers: userId } };
+
+  const updated = await Itinerary.findByIdAndUpdate(
+    itineraryId,
+    update,
+    { returnDocument: 'after' }
+  ).select('followers');
+
+  const isFollowing = !alreadyFollowing;
+  return res.status(200).json({
+    following: isFollowing,
+    isFollowing,
+    followersCount: updated.followers?.length ?? 0,
+    message: isFollowing
+      ? 'Following itinerary. You can now review its destination guide.'
+      : 'Unfollowed itinerary.',
+  });
 };
 
 // ── POST /api/itineraries/:id/favorite ────────────────────────────────────
@@ -201,17 +242,12 @@ export const toggleFavorite = async (req, res) => {
   const itinerary = await Itinerary.findById(itineraryId);
   if (!itinerary) return res.status(404).json({ message: 'Itinerary not found.' });
 
-  // Private itineraries that aren't yours cannot be favorited.
-  if (!itinerary.isPublic && !isOwner(itinerary, userId)) {
-    return res.status(403).json({ message: 'Cannot favorite a private itinerary.' });
-  }
-
   const removed = await Favorite.findOneAndDelete({ userId, itineraryId });
   if (removed) {
     const updated = await Itinerary.findByIdAndUpdate(
       itineraryId,
       { $inc: { favoritesCount: -1 } },
-      { new: true }
+      { returnDocument: 'after' }
     ).select('favoritesCount');
     return res.status(200).json({
       favorited: false,
@@ -233,7 +269,7 @@ export const toggleFavorite = async (req, res) => {
   const updated = await Itinerary.findByIdAndUpdate(
     itineraryId,
     { $inc: { favoritesCount: 1 } },
-    { new: true }
+    { returnDocument: 'after' }
   ).select('favoritesCount');
   return res.status(200).json({
     favorited: true,
@@ -247,7 +283,7 @@ export const getMyFavorites = async (req, res) => {
   const favorites = await Favorite.find({ userId: req.user.sub })
     .populate({
       path: 'itineraryId',
-      select: 'title image isPublic isTemplate favoritesCount ownerId destinationId createdAt',
+      select: 'title image isTemplate favoritesCount followers ownerId destinationId createdAt',
       populate: [
         { path: 'ownerId', select: 'name avatarUrl' },
         { path: 'destinationId', select: 'name country images' },
@@ -258,7 +294,7 @@ export const getMyFavorites = async (req, res) => {
   // Filter out any orphaned favorites where the itinerary was deleted.
   const data = favorites
     .filter((f) => f.itineraryId != null)
-    .map((f) => f.itineraryId);
+    .map((f) => serializeItinerary(f.itineraryId, req.user.sub));
 
   return res.status(200).json({ data });
 };

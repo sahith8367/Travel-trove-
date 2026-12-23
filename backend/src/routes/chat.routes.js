@@ -14,6 +14,7 @@ import {
   getMyRooms,
   getRoomById,
   getRoomMessages,
+  shareItineraryInRoom,
 } from '../controllers/chatController.js';
 import authMiddleware from '../middleware/authMiddleware.js';
 import optionalAuth from '../middleware/optionalAuth.js';
@@ -34,6 +35,7 @@ router.post('/:id/members', authMiddleware, addMember);
 router.delete('/:id/members/:userId', authMiddleware, removeMember);
 router.post('/:id/leave', authMiddleware, leaveRoom);
 router.get('/:id/messages', authMiddleware, getRoomMessages);
+router.post('/:id/share-itinerary', authMiddleware, shareItineraryInRoom);
 router.get('/:id', authMiddleware, getRoomById);
 
 export default router;

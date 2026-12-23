@@ -7,14 +7,12 @@ import rateLimit from 'express-rate-limit';
 
 import config from './config/index.js';
 import routes from './routes/index.js';
-import paymentWebhookRoutes from './routes/payment.webhook.routes.js';
 import notFound from './middleware/notFound.js';
 import errorHandler from './middleware/errorHandler.js';
 
 const app = express();
 
 // Global rate limiter: 1000 req / 15 min / IP in dev (200 in production).
-// Applied after the webhook mount so Razorpay retries are never blocked.
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: config.env === 'production' ? 200 : 1000,
@@ -26,10 +24,6 @@ const globalLimiter = rateLimit({
 app.use(helmet());
 app.use(cors({ origin: config.frontendUrl || 'http://localhost:5173', credentials: true }));
 app.use(cookieParser());
-
-// Webhook route registered BEFORE express.json() AND before the global rate limiter.
-// Raw bytes must reach Razorpay signature verification untouched.
-app.use('/api/payments', paymentWebhookRoutes);
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
