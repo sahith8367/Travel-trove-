@@ -1,22 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Loader2, Save } from 'lucide-react';
-import { api } from '../api/axiosInstance.js';
-import { useAuth } from '../context/AuthContext.jsx';
-import { getGalleryForDestination } from '../data/destinationImages.js';
-import { todayISO, splitCommaList } from '../utils/date.js';
-import TripCostSummary from '../components/TripCostSummary.jsx';
-import AuthPromptModal from '../components/itinerary/AuthPromptModal.jsx';
-import CoverImagePicker, { CoverBanner } from '../components/itinerary/CoverImagePicker.jsx';
-import RecommendationsPanel from '../components/itinerary/RecommendationsPanel.jsx';
-import DaySection from '../components/itinerary/DaySection.jsx';
-
-const emptyDay = (num) => ({
-  dayNumber: num,
-  activities: [{ time: '', title: '', location: '', notes: '', cost: '' }],
-});
+import { useAuth } from '../hooks/useAuth.js';
+import { useItinerary } from '../hooks/useItineraries.js';
+import { useDestinationOptions, useDestinationPlaces } from '../hooks/useDestinations.js';
+import { itineraryService } from '../services/itineraryService.js';
+import { getGalleryForDestination } from '../utils/destinationImages.js';
+import { countTripDays, todayISO, splitCommaList, toDateInput } from '../utils/date.js';
+import { emptyDay } from '../utils/constants.js';
+import { extractApiError, getPlaceLabel } from '../utils/format.js';
+import AuthPromptModal from '../components/itineraryBuilder/AuthPromptModal.jsx';
+import { CoverBanner } from '../components/itineraryBuilder/CoverImagePicker.jsx';
+import TripDetailsSection from '../components/itineraryBuilder/TripDetailsSection.jsx';
+import RecommendationsPanel from '../components/itineraryBuilder/RecommendationsPanel.jsx';
+import DaySection from '../components/itineraryBuilder/DaySection.jsx';
+import TripCostSummary from '../components/itineraryBuilder/TripCostSummary.jsx';
 
 export default function ItineraryBuilder() {
   const { id } = useParams();
@@ -55,14 +55,7 @@ export default function ItineraryBuilder() {
     name: 'days',
   });
 
-  // Compute inclusive day count from selected date range (capped at 30 days).
-  const tripDayCount = (() => {
-    if (!startDate || !endDate) return null;
-    const s = new Date(startDate + 'T00:00:00');
-    const e = new Date(endDate + 'T00:00:00');
-    if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e < s) return null;
-    return Math.min(30, Math.floor((e - s) / 86400000) + 1);
-  })();
+  const tripDayCount = countTripDays(startDate, endDate);
 
   useEffect(() => {
     if (!tripDayCount) return;
@@ -85,23 +78,13 @@ export default function ItineraryBuilder() {
     }
   }, [dayFields.length, targetDayIdx]);
 
-  const { data: existingItin } = useQuery({
-    queryKey: ['itinerary', id],
-    queryFn: () => api.get(`/itineraries/${id}`).then((r) => r.data.data),
-    enabled: isEdit,
-  });
-
-  const { data: destData } = useQuery({
-    queryKey: ['destinations', { limit: 50 }],
-    queryFn: () => api.get('/destinations', { params: { limit: 50 } }).then((r) => r.data.data),
-  });
-
-  const { data: recPlaces, isError: recError } = useQuery({
-    queryKey: ['places', selectedDestId, 'rec'],
-    queryFn: () => api.get(`/places/destination/${selectedDestId}`, { params: { limit: 12 } }).then((r) => r.data.data),
-    enabled: Boolean(selectedDestId),
-    retry: false,
-  });
+  const { data: existingItin } = useItinerary(id, isEdit);
+  const { data: destData } = useDestinationOptions();
+  const { data: recPlaces, isError: recError } = useDestinationPlaces(
+    selectedDestId,
+    { limit: 12 },
+    { queryKey: ['places', selectedDestId, 'rec'], enabled: Boolean(selectedDestId), retry: false }
+  );
 
   useEffect(() => {
     if (!existingItin) return;
@@ -109,8 +92,8 @@ export default function ItineraryBuilder() {
       title: existingItin.title,
       image: existingItin.image || '',
       destinationId: existingItin.destinationId?._id || existingItin.destinationId || '',
-      startDate: existingItin.startDate ? String(existingItin.startDate).slice(0, 10) : '',
-      endDate: existingItin.endDate ? String(existingItin.endDate).slice(0, 10) : '',
+      startDate: toDateInput(existingItin.startDate),
+      endDate: toDateInput(existingItin.endDate),
       preferences: (existingItin.preferences ?? []).join(', '),
       days: existingItin.days?.length
         ? existingItin.days.map((d) => ({
@@ -139,16 +122,13 @@ export default function ItineraryBuilder() {
   }, [selectedDestId, selectedDest, isEdit, selectedImage, setValue]);
 
   const saveMutation = useMutation({
-    mutationFn: (body) =>
-      isEdit
-        ? api.put(`/itineraries/${id}`, body).then((r) => r.data)
-        : api.post('/itineraries', body).then((r) => r.data),
+    mutationFn: (body) => (isEdit ? itineraryService.update(id, body) : itineraryService.create(body)),
     onSuccess: (d) => {
       qc.invalidateQueries({ queryKey: ['itineraries'] });
       qc.invalidateQueries({ queryKey: ['reviews', 'can-review'] });
       navigate(`/itineraries/${d.data._id}`);
     },
-    onError: (err) => setSaveErr(err.response?.data?.message || 'Save failed.'),
+    onError: (err) => setSaveErr(extractApiError(err, 'Save failed.')),
   });
 
   const addRecommended = (place, dayIdx = targetDayIdx) => {
@@ -159,7 +139,7 @@ export default function ItineraryBuilder() {
       {
         time: place.type === 'hotel' ? '02:00 PM' : place.type === 'restaurant' ? '07:00 PM' : '10:00 AM',
         title: place.name,
-        location: place.type === 'hotel' ? 'Lodging' : place.type === 'restaurant' ? 'Dining' : 'Activity',
+        location: getPlaceLabel(place.type),
         notes: place.description || `Recommended ${place.type} (${place.priceRange || '$$'})`,
         cost: '',
       },
@@ -222,100 +202,17 @@ export default function ItineraryBuilder() {
           destinationName={selectedDest?.name}
         />
 
-        {/* Trip Details */}
-        <div className="card p-5 sm:p-6 space-y-5">
-          <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Trip Details</h2>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="itin-title" className="label-xs">Title *</label>
-              <input
-                id="itin-title"
-                required
-                className="input"
-                placeholder="My Adventure Trip"
-                {...register('title', { required: 'Title is required.' })}
-              />
-              {errors.title && <p className="field-error" role="alert">{errors.title.message}</p>}
-            </div>
-
-            <div>
-              <label htmlFor="itin-dest" className="label-xs">Destination *</label>
-              <select
-                id="itin-dest"
-                required
-                className="input"
-                {...register('destinationId', { required: 'Destination is required.' })}
-              >
-                <option value="">— Select destination —</option>
-                {(destData ?? []).map((d) => (
-                  <option key={d._id} value={d._id}>{d.name}, {d.country}</option>
-                ))}
-              </select>
-              {errors.destinationId && <p className="field-error" role="alert">{errors.destinationId.message}</p>}
-            </div>
-
-            <div className="sm:col-span-2">
-              <label htmlFor="itin-prefs" className="label-xs">Preferences (comma-separated) *</label>
-              <input
-                id="itin-prefs"
-                required
-                className="input"
-                placeholder="adventure, budget, food, beaches"
-                {...register('preferences', { required: 'Preferences are required.' })}
-              />
-              {errors.preferences && <p className="field-error" role="alert">{errors.preferences.message}</p>}
-            </div>
-          </div>
-
-          <CoverImagePicker
-            images={galleryImages}
-            selectedImage={selectedImage}
-            destinationName={selectedDest?.name}
-            onSelect={(url) => setValue('image', url, { shouldDirty: true })}
-          />
-
-          <div className="grid gap-4 sm:grid-cols-2 sm:items-start pt-1 border-t border-slate-100">
-            <div>
-              <label htmlFor="itin-start" className="label-xs">Start Date *</label>
-              <input
-                id="itin-start"
-                type="date"
-                required
-                min={todayISO()}
-                className="input"
-                {...register('startDate', {
-                  required: 'Start date is required.',
-                  validate: (v) => v >= todayISO() || 'Trip start date cannot be before today.',
-                })}
-              />
-              {errors.startDate && <p className="field-error" role="alert">{errors.startDate.message}</p>}
-            </div>
-
-            <div>
-              <label htmlFor="itin-end" className="label-xs">
-                End Date *
-                {tripDayCount ? (
-                  <span className="ml-2 font-semibold text-brand-700">
-                    ({tripDayCount} day{tripDayCount !== 1 ? 's' : ''})
-                  </span>
-                ) : null}
-              </label>
-              <input
-                id="itin-end"
-                type="date"
-                required
-                min={startDate || todayISO()}
-                className="input"
-                {...register('endDate', {
-                  required: 'End date is required.',
-                  validate: (v) => !startDate || v >= startDate || 'End date cannot be before start date.',
-                })}
-              />
-              {errors.endDate && <p className="field-error" role="alert">{errors.endDate.message}</p>}
-            </div>
-          </div>
-        </div>
+        <TripDetailsSection
+          register={register}
+          errors={errors}
+          destinations={destData}
+          galleryImages={galleryImages}
+          selectedImage={selectedImage}
+          destinationName={selectedDest?.name}
+          onSelectImage={(url) => setValue('image', url, { shouldDirty: true })}
+          startDate={startDate}
+          tripDayCount={tripDayCount}
+        />
 
         {selectedDestId && (
           <RecommendationsPanel
@@ -336,7 +233,6 @@ export default function ItineraryBuilder() {
           </div>
         )}
 
-        {/* Days */}
         <div className="space-y-4">
           {dayFields.map((dayField, dayIdx) => (
             <DaySection
@@ -347,7 +243,6 @@ export default function ItineraryBuilder() {
               errors={errors}
               removeDay={() => removeDay(dayIdx)}
               canRemove={dayFields.length > 1}
-              inputCls="input"
             />
           ))}
 
@@ -377,8 +272,7 @@ export default function ItineraryBuilder() {
           >
             {(isSubmitting || saveMutation.isPending)
               ? <Loader2 className="h-4 w-4 animate-spin" />
-              : <Save className="h-4 w-4" />
-            }
+              : <Save className="h-4 w-4" />}
             {isEdit ? 'Save Changes' : 'Create Itinerary'}
           </button>
           <Link to={user ? '/itineraries' : '/'} className="text-sm font-medium text-slate-500 hover:text-slate-700">

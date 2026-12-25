@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext.jsx';
 import { Loader2 } from 'lucide-react';
-import BrandLogo from '../components/BrandLogo.jsx';
+import { useAuth } from '../hooks/useAuth.js';
+import { extractApiError } from '../utils/format.js';
+import BrandLogo from '../components/common/BrandLogo.jsx';
 
 export default function Login() {
   const { login } = useAuth();
@@ -20,7 +21,7 @@ export default function Login() {
       await login(emailOrPhone, password);
       navigate(from, { replace: true });
     } catch (err) {
-      setServerErr(err.response?.data?.message || 'Invalid credentials.');
+      setServerErr(extractApiError(err, 'Invalid credentials.'));
     }
   };
 

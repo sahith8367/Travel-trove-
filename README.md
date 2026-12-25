@@ -1,13 +1,13 @@
 # Traveltrove
 
-Traveltrove is a full-stack adventure travel planning web app built with the MERN stack (MongoDB, Express, React, Node.js). It supports destination guides, customisable trip itineraries, reviews & ratings, favourites, sharing, public/private travel groups with real-time chat, and role-based administration.
+Traveltrove is a full-stack adventure travel planning web app built with the MERN stack (MongoDB, Express, React, Node.js). It supports destination guides, customisable trip itineraries, reviews & ratings, favourites, sharing, public/private travel groups with group chat, and role-based administration.
 
 ## Stack
 
 | Layer | Tech |
 | --- | --- |
 | Frontend | Vite, React, React Router, TanStack Query, TailwindCSS v4 |
-| Backend | Node.js, Express 5, MongoDB, Mongoose, Socket.io |
+| Backend | Node.js, Express 5, MongoDB, Mongoose |
 | Auth & RBAC | JWT access + httpOnly refresh cookies, bcrypt password hashing, `user` / `admin` roles |
 
 ## Features by Role
@@ -23,7 +23,7 @@ Traveltrove is a full-stack adventure travel planning web app built with the MER
 - Register, log in, and log out.
 - Save **favourite guides and itineraries**, access them from any device, and **share** links with friends.
 - Rate and review **guides and itineraries**; filter reviews by **location** and **activity**.
-- Create **public or private** travel groups, invite users, join public groups, chat in real time, and **share travel plans** directly in chat. Uninvited users are blocked from joining private groups on the server.
+- Create **public or private** travel groups, invite users, join public groups, chat with group members, and **share travel plans** directly in chat. Uninvited users are blocked from joining private groups on the server.
 
 ### Administrator
 - Dedicated **Admin Dashboard** (`/admin`) to add, edit, and delete **destination guides** and **itineraries**, add **lodging/dining/activities**, and view or moderate **all reviews and ratings**.
@@ -40,7 +40,7 @@ Traveltrove is a full-stack adventure travel planning web app built with the MER
 cd backend
 npm install
 copy .env.example .env   # Windows (or cp .env.example .env on macOS/Linux)
-npm run seed:mock        # populates 933 rich mock records (incl. Bali, Japan, beaches, admin & user)
+npm run seed             # loads rich mock data (or visit GET http://localhost:5000/api/seed in browser)
 npm run dev              # starts API on http://localhost:5000
 ```
 
@@ -57,13 +57,7 @@ npm run dev              # starts Vite on http://localhost:5173
 | Registered User | `demo@traveltrove.com` | `Demo@1234` |
 | Administrator | `admin@traveltrove.com` | `Admin@1234` |
 
-## Running Tests & Verification
-With the backend running on `http://localhost:5000`:
-```bash
-cd backend
-npm test
-```
-Production frontend build check:
+## Production Build
 ```bash
 cd frontend
 npm run build

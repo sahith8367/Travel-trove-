@@ -1,7 +1,6 @@
 import app from './src/app.js';
 import config from './src/config/index.js';
 import connectDB from './src/config/db.js';
-import { initSocket } from './src/config/socket.js';
 
 await connectDB();
 
@@ -9,8 +8,6 @@ const server = app.listen(config.port, () => {
   console.log(`TravelTrove API listening on http://localhost:${config.port} (${config.env})`);
   console.log(`Health check: http://localhost:${config.port}/api/health`);
 });
-
-initSocket(server);
 
 // Fail loudly instead of dying silently.
 process.on('unhandledRejection', (reason) => {

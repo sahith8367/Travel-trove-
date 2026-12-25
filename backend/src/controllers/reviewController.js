@@ -1,4 +1,3 @@
-import { validationResult } from 'express-validator';
 import mongoose from 'mongoose';
 import Review from '../models/Review.js';
 import Destination from '../models/Destination.js';
@@ -10,22 +9,27 @@ import {
   escapeRegex,
   isValidId,
   parsePagination,
-  sendValidationError,
-} from '../utils/helpers.js';
+  findByIdOr404,
+} from '../helpers.js';
 
-// ── Target existence validators ────────────────────────────────────────────
-const verifyTarget = async (targetType, targetId) => {
+const isAdminRole = async (userId) => {
+  if (!userId) return false;
+  const user = await User.findById(userId).select('role');
+  return user?.role === 'admin';
+};
+
+// ── Target existence check ─────────────────────────────────────────────────
+const targetExists = async (targetType, targetId) => {
   switch (targetType) {
     case 'destination':
-      return { exists: Boolean(await Destination.exists({ _id: targetId })), forbidden: false };
+      return Boolean(await Destination.exists({ _id: targetId }));
     case 'itinerary':
-      return { exists: Boolean(await Itinerary.exists({ _id: targetId })), forbidden: false };
+      return Boolean(await Itinerary.exists({ _id: targetId }));
     case 'hotel':
-      return { exists: Boolean(await Place.exists({ _id: targetId, type: 'hotel' })), forbidden: false };
     case 'restaurant':
-      return { exists: Boolean(await Place.exists({ _id: targetId, type: 'restaurant' })), forbidden: false };
+      return Boolean(await Place.exists({ _id: targetId, type: targetType }));
     default:
-      return { exists: false, forbidden: false };
+      return false;
   }
 };
 
@@ -42,8 +46,7 @@ const checkDestinationReviewAccess = async (userId, destinationId) => {
     };
   }
 
-  const user = await User.findById(userId).select('role');
-  if (user?.role === 'admin') {
+  if (await isAdminRole(userId)) {
     return { canReview: true, reason: 'admin', message: null };
   }
 
@@ -99,13 +102,9 @@ export const canReviewTarget = async (req, res) => {
 // ── POST /api/reviews ──────────────────────────────────────────────────────
 // Upsert: if user has already reviewed this target, update it in place.
 export const createReview = async (req, res) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) return sendValidationError(res, errors);
-
   const { targetType, targetId, rating, text, location, activity, images } = req.body;
 
-  const { exists } = await verifyTarget(targetType, targetId);
-  if (!exists) {
+  if (!(await targetExists(targetType, targetId))) {
     return res.status(404).json({ message: `No ${targetType} found with that ID.` });
   }
 
@@ -231,13 +230,10 @@ export const markHelpful = async (req, res) => {
 
 // ── DELETE /api/reviews/:id ────────────────────────────────────────────────
 export const deleteReview = async (req, res) => {
-  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Review not found.' });
+  const review = await findByIdOr404(Review, req.params.id, res, 'Review');
+  if (!review) return;
 
-  const review = await Review.findById(req.params.id);
-  if (!review) return res.status(404).json({ message: 'Review not found.' });
-
-  const user = await User.findById(req.user.sub).select('role');
-  if (review.userId.toString() !== req.user.sub && user?.role !== 'admin') {
+  if (review.userId.toString() !== req.user.sub && !(await isAdminRole(req.user.sub))) {
     return res.status(403).json({ message: 'Permission denied' });
   }
 

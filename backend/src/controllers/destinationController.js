@@ -1,15 +1,15 @@
-import { validationResult } from 'express-validator';
 import Destination from '../models/Destination.js';
 import Itinerary from '../models/Itinerary.js';
 import FavoriteGuide from '../models/FavoriteGuide.js';
+import Place from '../models/Place.js';
+import Review from '../models/Review.js';
 import {
   escapeRegex,
   isValidId,
   parsePagination,
   pickFields,
-  sendValidationError,
   serializeItinerary,
-} from '../utils/helpers.js';
+} from '../helpers.js';
 
 const DESTINATION_FIELDS = [
   'name',
@@ -156,17 +156,12 @@ export const getDestinationById = async (req, res) => {
 
 // ── POST /api/destinations ─────────────────────────────────────────────────
 export const createDestination = async (req, res) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) return sendValidationError(res, errors);
-
   const destination = await Destination.create(pickFields(req.body, DESTINATION_FIELDS));
   return res.status(201).json({ data: destination });
 };
 
 // ── PUT /api/destinations/:id ──────────────────────────────────────────────
 export const updateDestination = async (req, res) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) return sendValidationError(res, errors);
   if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Destination not found.' });
 
   const destination = await Destination.findByIdAndUpdate(
@@ -184,5 +179,10 @@ export const deleteDestination = async (req, res) => {
 
   const destination = await Destination.findByIdAndDelete(req.params.id);
   if (!destination) return res.status(404).json({ message: 'Destination not found.' });
+  await Promise.all([
+    Place.deleteMany({ destinationId: destination._id }),
+    FavoriteGuide.deleteMany({ destinationId: destination._id }),
+    Review.deleteMany({ targetType: 'destination', targetId: destination._id }),
+  ]);
   return res.status(200).json({ message: 'Destination deleted.' });
 };

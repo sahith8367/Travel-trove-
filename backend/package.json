@@ -10,10 +10,7 @@
   "scripts": {
     "dev": "nodemon server.js",
     "start": "node server.js",
-    "seed": "node src/scripts/seed.js",
-    "seed:mock": "node src/scripts/seedMockData.js",
-    "test": "node src/scripts/testFlows.mjs",
-    "test:chat": "node src/scripts/testChat.js"
+    "seed": "node src/scripts/seed.js"
   },
   "keywords": [
     "travel",
@@ -33,10 +30,9 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.9.2",
     "morgan": "^1.10.1",
-    "socket.io": "^4.8.3"
+    "multer": "^2.5.0"
   },
   "devDependencies": {
-    "nodemon": "^3.1.10",
-    "socket.io-client": "^4.8.3"
+    "nodemon": "^3.1.10"
   }
 }

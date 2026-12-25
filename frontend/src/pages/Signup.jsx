@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext.jsx';
 import { Loader2 } from 'lucide-react';
-import BrandLogo from '../components/BrandLogo.jsx';
+import { useAuth } from '../hooks/useAuth.js';
+import { extractApiError } from '../utils/format.js';
+import BrandLogo from '../components/common/BrandLogo.jsx';
 
 export default function Signup() {
   const { signup } = useAuth();
@@ -20,14 +21,12 @@ export default function Signup() {
     }
     try {
       const payload = { name, password };
-      if (email?.trim())  payload.email = email.trim();
-      if (phone?.trim())  payload.phone = phone.trim();
+      if (email?.trim()) payload.email = email.trim();
+      if (phone?.trim()) payload.phone = phone.trim();
       await signup(payload);
       navigate('/');
     } catch (err) {
-      const data = err.response?.data;
-      const fieldErrors = data?.errors?.map((e) => e.msg).join(' ');
-      setServerErr(fieldErrors || data?.message || 'Signup failed. Try again.');
+      setServerErr(extractApiError(err, 'Signup failed. Try again.'));
     }
   };
 
@@ -97,16 +96,8 @@ export default function Signup() {
             {errors.confirmPassword && <p className="field-error">{errors.confirmPassword.message}</p>}
           </div>
 
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="btn-primary w-full"
-          >
-            {isSubmitting ? (
-              <><Loader2 className="h-4 w-4 animate-spin" /> Creating account…</>
-            ) : (
-              'Create Account'
-            )}
+          <button type="submit" disabled={isSubmitting} className="btn-primary w-full">
+            {isSubmitting ? <><Loader2 className="h-4 w-4 animate-spin" /> Creating account…</> : 'Create Account'}
           </button>
         </form>
       </div>

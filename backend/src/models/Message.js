@@ -11,6 +11,13 @@ const messageSchema = new Schema(
     sharedItinerary: {
       itineraryId: { type: Schema.Types.ObjectId, ref: 'Itinerary' },
       title: { type: String },
+      image: { type: String },
+      destinationName: { type: String },
+      daysCount: { type: Number },
+      activitiesCount: { type: Number },
+      totalCost: { type: Number },
+      startDate: { type: Date },
+      endDate: { type: Date },
     },
   },
   { timestamps: true }

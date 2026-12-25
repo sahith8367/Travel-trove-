@@ -6,7 +6,7 @@ import config from '../config/index.js';
  */
 // eslint-disable-next-line no-unused-vars
 const errorHandler = (err, req, res, next) => {
-  const status = err.status || err.statusCode || 500;
+  const status = err.code === 'LIMIT_FILE_SIZE' ? 400 : (err.status || err.statusCode || 500);
 
   if (status >= 500) {
     console.error(err);

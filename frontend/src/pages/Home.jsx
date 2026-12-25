@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { MapPin, ChevronLeft, ChevronRight } from 'lucide-react';
-import { api } from '../api/axiosInstance.js';
+import { MapPin } from 'lucide-react';
+import { useDestinationsList } from '../hooks/useDestinations.js';
 import HeroCarousel from '../components/home/HeroCarousel.jsx';
 import FilterBar from '../components/home/FilterBar.jsx';
 import DestinationCard, { DestinationSkeletonCard } from '../components/home/DestinationCard.jsx';
+import Pagination from '../components/home/Pagination.jsx';
 
 export default function Home() {
   const [search, setSearch] = useState('');
@@ -22,11 +22,7 @@ export default function Home() {
   if (maxBudget) params.maxBudget = maxBudget;
   if (season) params.season = season;
 
-  const { data, isPending } = useQuery({
-    queryKey: ['destinations', params],
-    queryFn: () => api.get('/destinations', { params }).then((r) => r.data),
-    placeholderData: (prev) => prev,
-  });
+  const { data, isPending } = useDestinationsList(params);
 
   const destinations = data?.data ?? [];
   const pagination = data?.pagination ?? {};
@@ -114,29 +110,11 @@ export default function Home() {
                 ))}
               </div>
 
-              {pagination.totalPages > 1 && (
-                <div className="mt-8 flex items-center justify-center gap-3">
-                  <button
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => p - 1)}
-                    aria-label="Previous page"
-                    className="rounded-xl border border-slate-200 bg-white p-2 hover:bg-slate-50 disabled:opacity-40 transition-colors"
-                  >
-                    <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                  <span className="text-sm font-medium text-slate-600">
-                    Page {page} of {pagination.totalPages}
-                  </span>
-                  <button
-                    disabled={page >= pagination.totalPages}
-                    onClick={() => setPage((p) => p + 1)}
-                    aria-label="Next page"
-                    className="rounded-xl border border-slate-200 bg-white p-2 hover:bg-slate-50 disabled:opacity-40 transition-colors"
-                  >
-                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
-              )}
+              <Pagination
+                page={page}
+                totalPages={pagination.totalPages}
+                onPageChange={setPage}
+              />
             </>
           )}
         </div>

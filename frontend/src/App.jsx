@@ -1,8 +1,8 @@
 import { Routes, Route } from 'react-router-dom';
-import Navbar          from './components/Navbar.jsx';
-import Footer          from './components/Footer.jsx';
-import ProtectedRoute  from './components/ProtectedRoute.jsx';
-import ErrorBoundary   from './components/ErrorBoundary.jsx';
+import Navbar         from './components/common/Navbar.jsx';
+import Footer         from './components/common/Footer.jsx';
+import ProtectedRoute from './components/common/ProtectedRoute.jsx';
+import ErrorBoundary  from './components/common/ErrorBoundary.jsx';
 
 import Home              from './pages/Home.jsx';
 import Login             from './pages/Login.jsx';

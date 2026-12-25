@@ -13,7 +13,6 @@ const userSchema = new Schema(
     preferences: {
       tripType: { type: String },
     },
-    savedItineraries: [{ type: Schema.Types.ObjectId, ref: 'Itinerary' }],
   },
   { timestamps: true }
 );

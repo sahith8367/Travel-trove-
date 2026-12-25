@@ -1,15 +1,16 @@
-import { validationResult } from 'express-validator';
 import Itinerary from '../models/Itinerary.js';
 import Favorite from '../models/Favorite.js';
+import Review from '../models/Review.js';
 import User from '../models/User.js';
 import {
   isBeforeToday,
   isEndBeforeStart,
   isValidId,
   parsePagination,
-  sendValidationError,
+  findByIdOr404,
+  hasId,
   serializeItinerary,
-} from '../utils/helpers.js';
+} from '../helpers.js';
 
 const isOwner = (itinerary, userId) => {
   // ownerId may be populated (User doc) or raw ObjectId — handle both
@@ -31,9 +32,6 @@ const toDateKey = (value) => {
 
 // ── POST /api/itineraries ──────────────────────────────────────────────────
 export const createItinerary = async (req, res) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) return sendValidationError(res, errors);
-
   const { title, image, destinationId, startDate, endDate, preferences, days } = req.body;
   if (isBeforeToday(startDate)) {
     return res.status(422).json({ message: 'Trip start date cannot be before today.' });
@@ -134,12 +132,8 @@ export const getPublicItinerariesByDestination = async (req, res) => {
 
 // ── PUT /api/itineraries/:id ───────────────────────────────────────────────
 export const updateItinerary = async (req, res) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) return sendValidationError(res, errors);
-  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Itinerary not found.' });
-
-  const itinerary = await Itinerary.findById(req.params.id);
-  if (!itinerary) return res.status(404).json({ message: 'Itinerary not found.' });
+  const itinerary = await findByIdOr404(Itinerary, req.params.id, res, 'Itinerary');
+  if (!itinerary) return;
   const admin = await isAdminUser(req.user.sub);
   if (!isOwner(itinerary, req.user.sub) && !admin)
     return res.status(403).json({ message: 'Permission denied' });
@@ -169,24 +163,24 @@ export const updateItinerary = async (req, res) => {
 
 // ── DELETE /api/itineraries/:id ────────────────────────────────────────────
 export const deleteItinerary = async (req, res) => {
-  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Itinerary not found.' });
-
-  const itinerary = await Itinerary.findById(req.params.id);
-  if (!itinerary) return res.status(404).json({ message: 'Itinerary not found.' });
+  const itinerary = await findByIdOr404(Itinerary, req.params.id, res, 'Itinerary');
+  if (!itinerary) return;
   const admin = await isAdminUser(req.user.sub);
   if (!isOwner(itinerary, req.user.sub) && !admin)
     return res.status(403).json({ message: 'Permission denied' });
 
-  await itinerary.deleteOne();
+  await Promise.all([
+    Favorite.deleteMany({ itineraryId: itinerary._id }),
+    Review.deleteMany({ targetType: 'itinerary', targetId: itinerary._id }),
+    itinerary.deleteOne(),
+  ]);
   return res.status(200).json({ message: 'Itinerary deleted.' });
 };
 
 // ── POST /api/itineraries/:id/clone ───────────────────────────────────────
 export const cloneItinerary = async (req, res) => {
-  if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Itinerary not found.' });
-
-  const original = await Itinerary.findById(req.params.id);
-  if (!original) return res.status(404).json({ message: 'Itinerary not found.' });
+  const original = await findByIdOr404(Itinerary, req.params.id, res, 'Itinerary');
+  if (!original) return;
 
   const clone = await Itinerary.create({
     ownerId: req.user.sub,
@@ -208,10 +202,13 @@ export const toggleFollow = async (req, res) => {
   const userId = req.user.sub;
   if (!isValidId(itineraryId)) return res.status(404).json({ message: 'Itinerary not found.' });
 
-  const itinerary = await Itinerary.findById(itineraryId).select('followers');
+  const itinerary = await Itinerary.findById(itineraryId).select('ownerId followers');
   if (!itinerary) return res.status(404).json({ message: 'Itinerary not found.' });
+  if (isOwner(itinerary, userId)) {
+    return res.status(400).json({ message: 'You cannot follow your own itinerary.' });
+  }
 
-  const alreadyFollowing = (itinerary.followers || []).some((f) => f.toString() === userId.toString());
+  const alreadyFollowing = hasId(itinerary.followers, userId);
   const update = alreadyFollowing
     ? { $pull: { followers: userId } }
     : { $addToSet: { followers: userId } };

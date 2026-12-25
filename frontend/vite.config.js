@@ -9,15 +9,14 @@ export default defineConfig({
     host: '0.0.0.0', // Bind to all network interfaces so Wi-Fi/LAN devices can connect
     port: 5173,
     allowedHosts: true,
-    // Proxy REST API and Socket.io so other devices only need port 5173.
+    // Proxy REST API and uploaded images so other devices only need port 5173.
     proxy: {
       '/api': {
         target: 'http://localhost:5000',
         changeOrigin: true,
       },
-      '/socket.io': {
+      '/uploads': {
         target: 'http://localhost:5000',
-        ws: true,
         changeOrigin: true,
       },
     },

@@ -1,39 +1,29 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
-import { ShieldAlert, Loader2, CheckCircle2 } from 'lucide-react';
-import { api } from '../api/axiosInstance.js';
-import { useAuth } from '../context/AuthContext.jsx';
-import GuidesTab from '../components/admin/GuidesTab.jsx';
-import ActivitiesTab from '../components/admin/ActivitiesTab.jsx';
-import ItinerariesTab from '../components/admin/ItinerariesTab.jsx';
-import ReviewsTab from '../components/admin/ReviewsTab.jsx';
-
-const TABS = [
-  'Guides & Destinations',
-  'Activities & Places',
-  'Itineraries',
-  'All Reviews & Ratings',
-];
+import { Loader2, CheckCircle2 } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth.js';
+import { useNotice } from '../hooks/useNotice.js';
+import { useDestinationOptions } from '../hooks/useDestinations.js';
+import { ADMIN_TABS } from '../utils/constants.js';
+import AdminAccessDenied from '../components/adminDashboard/AdminAccessDenied.jsx';
+import OverviewTab from '../components/adminDashboard/OverviewTab.jsx';
+import UsersTab from '../components/adminDashboard/UsersTab.jsx';
+import GuidesTab from '../components/adminDashboard/GuidesTab.jsx';
+import ActivitiesTab from '../components/adminDashboard/ActivitiesTab.jsx';
+import ItinerariesTab from '../components/adminDashboard/ItinerariesTab.jsx';
+import ReviewsTab from '../components/adminDashboard/ReviewsTab.jsx';
 
 export default function AdminDashboard() {
   const { user, loading } = useAuth();
-  const [tab, setTab] = useState(TABS[0]);
-  const [msg, setMsg] = useState('');
+  const [tab, setTab] = useState(ADMIN_TABS[0]);
+  const { notice: msg, showNotice } = useNotice(3500);
   const [err, setErr] = useState('');
 
   const isAdmin = user?.role === 'admin';
-
-  const { data: destinations } = useQuery({
-    queryKey: ['destinations', { limit: 50 }],
-    queryFn: () => api.get('/destinations', { params: { limit: 50 } }).then((r) => r.data.data),
-    enabled: isAdmin,
-  });
+  const { data: destinations } = useDestinationOptions(isAdmin);
 
   const handleSuccess = (text) => {
     setErr('');
-    setMsg(text);
-    setTimeout(() => setMsg(''), 3500);
+    showNotice(text);
   };
 
   if (loading) {
@@ -45,25 +35,7 @@ export default function AdminDashboard() {
   }
 
   if (!isAdmin) {
-    return (
-      <div className="mx-auto max-w-lg">
-        <div className="card border-rose-200 bg-rose-50 p-10 text-center" role="alert">
-          <ShieldAlert className="mx-auto mb-3 h-10 w-10 text-rose-600" aria-hidden="true" />
-          <h1 className="text-xl font-bold text-rose-800">Permission denied</h1>
-          <p className="mt-2 text-sm text-rose-700">
-            {user
-              ? 'This area is restricted to Traveltrove administrators.'
-              : 'Please log in with an administrator account to access the Admin Dashboard.'}
-          </p>
-          <div className="mt-5 flex items-center justify-center gap-3 flex-wrap">
-            {!user && (
-              <Link to="/login" state={{ from: '/admin' }} className="btn-primary">Log In</Link>
-            )}
-            <Link to="/" className={user ? 'btn-primary' : 'btn-secondary'}>Back to Guides</Link>
-          </div>
-        </div>
-      </div>
-    );
+    return <AdminAccessDenied user={user} />;
   }
 
   return (
@@ -71,7 +43,7 @@ export default function AdminDashboard() {
       <div>
         <h1 className="page-heading">Admin Dashboard</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Add, edit, and delete guides and itineraries; add destinations and activities; view all reviews and ratings.
+          Manage users, destination guides, places, itineraries, and reviews.
         </p>
       </div>
 
@@ -88,12 +60,12 @@ export default function AdminDashboard() {
 
       <div className="overflow-x-auto">
         <div className="tab-nav w-fit" role="tablist" aria-label="Admin management sections">
-          {TABS.map((t) => (
+          {ADMIN_TABS.map((t) => (
             <button
               key={t}
               role="tab"
               aria-selected={tab === t}
-              onClick={() => setTab(t)}
+              onClick={() => { setErr(''); setTab(t); }}
               className={`tab-btn whitespace-nowrap ${tab === t ? 'tab-active' : ''}`}
             >
               {t}
@@ -102,6 +74,8 @@ export default function AdminDashboard() {
         </div>
       </div>
 
+      {tab === 'Overview' && <OverviewTab onSelectTab={setTab} />}
+      {tab === 'Users' && <UsersTab currentUserId={user._id} onSuccess={handleSuccess} onError={setErr} />}
       {tab === 'Guides & Destinations' && (
         <GuidesTab destinations={destinations} onSuccess={handleSuccess} onError={setErr} />
       )}
@@ -111,7 +85,9 @@ export default function AdminDashboard() {
       {tab === 'Itineraries' && (
         <ItinerariesTab onSuccess={handleSuccess} onError={setErr} />
       )}
-      {tab === 'All Reviews & Ratings' && <ReviewsTab />}
+      {tab === 'Reviews & Ratings' && (
+        <ReviewsTab onSuccess={handleSuccess} onError={setErr} />
+      )}
     </div>
   );
 }

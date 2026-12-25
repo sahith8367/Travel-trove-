@@ -1,12 +1,11 @@
-import { validationResult } from 'express-validator';
 import Place from '../models/Place.js';
 import Destination from '../models/Destination.js';
+import Review from '../models/Review.js';
 import {
   isValidId,
   parsePagination,
   pickFields,
-  sendValidationError,
-} from '../utils/helpers.js';
+} from '../helpers.js';
 
 const PLACE_FIELDS = [
   'destinationId',
@@ -85,9 +84,6 @@ export const getPlaceById = async (req, res) => {
 
 // ── POST /api/places ───────────────────────────────────────────────────────
 export const createPlace = async (req, res) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) return sendValidationError(res, errors);
-
   const destExists = await Destination.exists({ _id: req.body.destinationId });
   if (!destExists) return res.status(404).json({ message: 'Destination not found.' });
 
@@ -97,8 +93,6 @@ export const createPlace = async (req, res) => {
 
 // ── PUT /api/places/:id ────────────────────────────────────────────────────
 export const updatePlace = async (req, res) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) return sendValidationError(res, errors);
   if (!isValidId(req.params.id)) return res.status(404).json({ message: 'Place not found.' });
 
   const updates = pickFields(req.body, PLACE_FIELDS);
@@ -121,5 +115,8 @@ export const deletePlace = async (req, res) => {
 
   const place = await Place.findByIdAndDelete(req.params.id);
   if (!place) return res.status(404).json({ message: 'Place not found.' });
+  if (place.type === 'hotel' || place.type === 'restaurant') {
+    await Review.deleteMany({ targetType: place.type, targetId: place._id });
+  }
   return res.status(200).json({ message: 'Place deleted.' });
 };

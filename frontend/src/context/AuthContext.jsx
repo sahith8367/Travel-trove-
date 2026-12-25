@@ -1,28 +1,28 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { api, setAccessToken } from '../api/axiosInstance.js';
+import { setAccessToken } from '../services/api.js';
+import { authService } from '../services/authService.js';
 
 const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
 
 export function AuthProvider({ children }) {
-  const [user, setUser]         = useState(null);
+  const [user, setUser] = useState(null);
   const [accessToken, setToken] = useState(null);
-  const [loading, setLoading]   = useState(true);
+  const [loading, setLoading] = useState(true);
 
   const applyAuth = useCallback((token, userData) => {
-    setAccessToken(token);   // module-level — interceptor reads this
+    setAccessToken(token);
     setToken(token);
     setUser(userData);
   }, []);
 
-  // On mount: try to restore session using the httpOnly refresh cookie.
   useEffect(() => {
     (async () => {
       try {
-        const { data: rData } = await api.post('/auth/refresh-token');
-        setAccessToken(rData.accessToken);           // set before /auth/me
-        const { data: meData } = await api.get('/auth/me');
-        applyAuth(rData.accessToken, meData.data);
+        const rData = await authService.refreshToken();
+        setAccessToken(rData.accessToken);
+        const me = await authService.getMe();
+        applyAuth(rData.accessToken, me);
       } catch {
         /* no active session — stay logged out */
       } finally {
@@ -36,23 +36,23 @@ export function AuthProvider({ children }) {
   }, [applyAuth]);
 
   const login = async (emailOrPhone, password) => {
-    const { data } = await api.post('/auth/login', { emailOrPhone, password });
+    const data = await authService.login(emailOrPhone, password);
     applyAuth(data.accessToken, data.user);
     return data.user;
   };
 
   const signup = async (payload) => {
-    const { data } = await api.post('/auth/signup', payload);
+    const data = await authService.signup(payload);
     applyAuth(data.accessToken, data.user);
     return data.user;
   };
 
   const logout = async () => {
-    try { await api.post('/auth/logout'); } catch { /* ignore */ }
+    try { await authService.logout(); } catch { /* ignore */ }
     applyAuth(null, null);
   };
 
-  const updateUser = (patch) => setUser((u) => ({ ...u, ...patch }));
+  const updateUser = useCallback((patch) => setUser((u) => ({ ...u, ...patch })), []);
 
   return (
     <AuthCtx.Provider value={{ user, accessToken, login, signup, logout, updateUser, loading }}>

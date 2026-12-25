@@ -65,7 +65,6 @@
   .card-hover {
     @apply rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-brand-200;
   }
-  /* card-hover intentionally re-declares card's base styles to avoid @apply chain */
 
   /* ── Form inputs ──────────────────────────────────────────────────────── */
   .input {
@@ -108,9 +107,6 @@
   .badge-warning {
     @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium bg-amber-50 text-amber-700 ring-1 ring-amber-200/80;
   }
-  .badge-danger {
-    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium bg-rose-50 text-rose-700 ring-1 ring-rose-200/80;
-  }
   .badge-muted {
     @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium bg-slate-100 text-slate-600;
   }
@@ -123,10 +119,5 @@
   /* ── Typography ───────────────────────────────────────────────────────── */
   .page-heading {
     @apply text-2xl font-extrabold tracking-tight text-slate-900;
-  }
-
-  /* ── Skeleton ─────────────────────────────────────────────────────────── */
-  .skeleton {
-    @apply animate-pulse rounded-xl bg-slate-200;
   }
 }

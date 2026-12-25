@@ -1,23 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Search, ChevronLeft, ChevronRight, X, ArrowRight } from 'lucide-react';
-
-const HERO_SLIDES = [
-  { title: 'Bali, Indonesia', url: '/assets/images/photo-1537996194471-e657df975ab4.jpg' },
-  { title: 'Santorini, Greece', url: '/assets/images/photo-1570077188670-e3a8d69ac5ff.jpg' },
-  { title: 'Swiss Alps, Switzerland', url: '/assets/images/photo-1506905925346-21bda4d32df4.jpg' },
-  { title: 'Tokyo, Japan', url: '/assets/images/photo-1540959733332-eab4deabeeaf.jpg' },
-  { title: 'Maldives', url: '/assets/images/photo-1514282401047-d79a71a590e8.jpg' },
-  { title: 'Machu Picchu, Peru', url: '/assets/images/photo-1526392060635-9d6019884377.jpg' },
-  { title: 'Iceland', url: '/assets/images/photo-1531366936337-7c912a4589a7.jpg' },
-];
-
-const POPULAR_SEARCHES = ['Japan', 'Beach', 'Adventure', 'Heritage', 'Romantic'];
+import { HERO_SLIDES, POPULAR_SEARCHES } from '../../utils/constants.js';
 
 export default function HeroCarousel({ draft, setDraft, search, onSearch, onQuickSearch, onClear }) {
   const [slideIdx, setSlideIdx] = useState(0);
   const [paused, setPaused] = useState(false);
 
-  // Auto-advance slides every 4 seconds unless hovered.
   useEffect(() => {
     if (paused) return;
     const timer = setInterval(() => {
@@ -36,7 +24,6 @@ export default function HeroCarousel({ draft, setDraft, search, onSearch, onQuic
       onMouseLeave={() => setPaused(false)}
       className="group relative flex min-h-[420px] w-full items-center justify-center overflow-hidden bg-slate-900 px-6 py-20 text-center text-white shadow-lg sm:min-h-[500px] sm:py-24"
     >
-      {/* Full-width auto-sliding photography (no color grading) */}
       {HERO_SLIDES.map((slide, idx) => {
         const active = idx === slideIdx;
         return (
@@ -52,7 +39,6 @@ export default function HeroCarousel({ draft, setDraft, search, onSearch, onQuic
         );
       })}
 
-      {/* Minimal neutral scrim solely for text legibility */}
       <div className="absolute inset-0 bg-black/25 pointer-events-none" aria-hidden="true" />
 
       <button
@@ -72,7 +58,6 @@ export default function HeroCarousel({ draft, setDraft, search, onSearch, onQuic
         <ChevronRight className="h-5 w-5" aria-hidden="true" />
       </button>
 
-      {/* Hero copy & unique minimal search capsule */}
       <div className="relative z-10 mx-auto w-full max-w-2xl px-2">
         <h1 className="mb-3 text-4xl font-black tracking-tight sm:text-5xl lg:text-6xl drop-shadow-[0_2px_12px_rgba(0,0,0,0.55)]">
           Discover Your Next Adventure
@@ -139,7 +124,6 @@ export default function HeroCarousel({ draft, setDraft, search, onSearch, onQuic
         </div>
       </div>
 
-      {/* Caption & slide indicators */}
       <div className="absolute bottom-4 left-0 right-0 z-10 flex flex-col items-center gap-2">
         <span className="rounded-full bg-black/40 px-3 py-0.5 text-xs font-medium text-white backdrop-blur-sm">
           {HERO_SLIDES[slideIdx].title}
