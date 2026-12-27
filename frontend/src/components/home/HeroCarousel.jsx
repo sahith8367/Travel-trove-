@@ -45,7 +45,8 @@ export default function HeroCarousel({ draft, setDraft, search, onSearch, onQuic
         type="button"
         onClick={prevSlide}
         aria-label="Previous featured destination"
-        className="absolute left-3 top-1/2 -translate-y-1/2 z-10 rounded-full bg-black/35 p-2 text-white backdrop-blur-sm transition-all hover:bg-black/55 focus:outline-none focus:ring-2 focus:ring-white sm:left-4"
+        className="absolute left-3 top-1/2 -translate-y-1/2 z-10 rounded-full bg-black/35 p-2 text-white backdrop-blur-sm 
+        transition-all hover:bg-black/55 focus:outline-none focus:ring-2 focus:ring-white sm:left-4"
       >
         <ChevronLeft className="h-5 w-5" aria-hidden="true" />
       </button>
@@ -53,7 +54,8 @@ export default function HeroCarousel({ draft, setDraft, search, onSearch, onQuic
         type="button"
         onClick={nextSlide}
         aria-label="Next featured destination"
-        className="absolute right-3 top-1/2 -translate-y-1/2 z-10 rounded-full bg-black/35 p-2 text-white backdrop-blur-sm transition-all hover:bg-black/55 focus:outline-none focus:ring-2 focus:ring-white sm:right-4"
+        className="absolute right-3 top-1/2 -translate-y-1/2 z-10 rounded-full bg-black/35 p-2 text-white backdrop-blur-sm
+        transition-all hover:bg-black/55 focus:outline-none focus:ring-2 focus:ring-white sm:right-4"
       >
         <ChevronRight className="h-5 w-5" aria-hidden="true" />
       </button>
@@ -70,14 +72,16 @@ export default function HeroCarousel({ draft, setDraft, search, onSearch, onQuic
           role="search"
           aria-label="Search destination guides"
           onSubmit={(e) => { e.preventDefault(); onSearch(); }}
-          className="mx-auto w-full max-w-xl rounded-full bg-white/20 p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.35)] ring-1 ring-white/40 backdrop-blur-md transition-all duration-300 focus-within:bg-white/30 focus-within:ring-white/80"
+          className="mx-auto w-full max-w-xl rounded-full bg-white/20 p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.35)] ring-1 ring-white/40
+          backdrop-blur-md transition-all duration-300 focus-within:bg-white/30 focus-within:ring-white/80"
         >
           <div className="flex items-center gap-2 rounded-full bg-white pl-5 pr-1.5 py-1.5 shadow-inner">
             <Search className="h-5 w-5 shrink-0 text-brand-600" aria-hidden="true" />
             <input
               id="hero-search-input"
               aria-label="Search destination guides"
-              className="min-w-0 flex-1 bg-transparent py-2 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-none sm:text-[15px]"
+              className="min-w-0 flex-1 bg-transparent py-2 text-sm font-medium text-slate-900 placeholder:font-normal
+              placeholder:text-slate-400 focus:outline-none sm:text-[15px]"
               placeholder="Where do you want to explore?"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
@@ -94,7 +98,9 @@ export default function HeroCarousel({ draft, setDraft, search, onSearch, onQuic
             )}
             <button
               type="submit"
-              className="group/btn inline-flex shrink-0 items-center gap-1.5 rounded-full bg-gradient-to-r from-brand-700 via-brand-600 to-accent-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md transition-all duration-200 hover:from-brand-800 hover:via-brand-700 hover:to-accent-700 hover:shadow-lg active:scale-95 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 sm:px-6"
+              className="group/btn inline-flex shrink-0 items-center gap-1.5 rounded-full bg-gradient-to-r from-brand-700 via-brand-600 to-accent-600
+              px-5 py-2.5 text-sm font-semibold text-white shadow-md transition-all duration-200 hover:from-brand-800 hover:via-brand-700 hover:to-accent-700 hover:shadow-lg active:scale-95 
+              focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 sm:px-6"
             >
               <span>Search</span>
               <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover/btn:translate-x-0.5" aria-hidden="true" />
